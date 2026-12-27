@@ -1,12 +1,49 @@
 #!/usr/bin/env bash
 # Pasang rig beserta konfigurasi di repo ini ke RIG_HOME (default ~/.rig) di komputer ini.
 # Aman dijalankan ulang untuk memperbarui konfigurasi setelah `git pull`.
+# Secara default tidak menurunkan versi rig yang lebih baru; set RIG_VERSION=x.y.z untuk mem-pin versi.
 set -euo pipefail
 
-RIG_VERSION="0.47.2"
+DEFAULT_RIG_VERSION="0.47.2"
+PINNED_RIG_VERSION="${RIG_VERSION:-}"
+TARGET_VERSION="${PINNED_RIG_VERSION:-$DEFAULT_RIG_VERSION}"
 REPO="$(cd "$(dirname "$0")" && pwd)"
 SRC="$REPO/rig-home"
 export RIG_HOME="${RIG_HOME:-$HOME/.rig}"
+
+# Kembalikan 0 jika versi $1 lebih lama dari $2 (MAJOR.MINOR.PATCH[-pre][+build]).
+version_is_older() {
+  awk -v a="$1" -v b="$2" '
+    function parse(v, out,    n, base_pre, nums) {
+      sub(/\+.*/, "", v)
+      n = split(v, base_pre, "-")
+      out["pre"] = (n > 1) ? substr(v, length(base_pre[1]) + 2) : ""
+      split(base_pre[1], nums, ".")
+      out["maj"] = nums[1] + 0
+      out["min"] = nums[2] + 0
+      out["pat"] = nums[3] + 0
+    }
+    BEGIN {
+      parse(a, va)
+      parse(b, vb)
+      if (va["maj"] != vb["maj"]) exit (va["maj"] < vb["maj"] ? 0 : 1)
+      if (va["min"] != vb["min"]) exit (va["min"] < vb["min"] ? 0 : 1)
+      if (va["pat"] != vb["pat"]) exit (va["pat"] < vb["pat"] ? 0 : 1)
+      if (va["pre"] == vb["pre"]) exit 1
+      if (va["pre"] == "") exit 1
+      if (vb["pre"] == "") exit 0
+      exit (va["pre"] < vb["pre"] ? 0 : 1)
+    }
+  '
+}
+
+install_rig() {
+  if [ -n "$current" ]; then
+    cargo install --force rig --version "$TARGET_VERSION"
+  else
+    cargo install rig --version "$TARGET_VERSION"
+  fi
+}
 
 need() { command -v "$1" >/dev/null || { echo "Butuh '$1': $2" >&2; exit 1; }; }
 need cargo "pasang Rust lewat https://rustup.rs"
@@ -15,9 +52,21 @@ command -v npx >/dev/null || echo "Peringatan: npx (Node.js) tidak ada; MCP code
 command -v python3 >/dev/null || echo "Peringatan: python3 tidak ada; MCP antislop-contrast tidak akan jalan." >&2
 
 current="$(rig --version 2>/dev/null | awk '{print $2}' || true)"
-if [ "$current" != "$RIG_VERSION" ]; then
-  echo "==> Memasang rig $RIG_VERSION (sekarang: ${current:-belum ada})"
-  cargo install rig --version "$RIG_VERSION"
+if [ -n "$PINNED_RIG_VERSION" ]; then
+  if [ "$current" != "$TARGET_VERSION" ]; then
+    echo "==> Memasang rig $TARGET_VERSION (pin RIG_VERSION; sekarang: ${current:-belum ada})"
+    install_rig
+  fi
+elif [ -z "$current" ]; then
+  echo "==> Memasang rig $TARGET_VERSION (sekarang: belum ada)"
+  install_rig
+elif ! [[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-].*)?$ ]]; then
+  echo "==> Versi rig tidak dikenali ('$current'); dibiarkan. Set RIG_VERSION=$TARGET_VERSION untuk memaksa."
+elif version_is_older "$current" "$TARGET_VERSION"; then
+  echo "==> Memperbarui rig $current -> $TARGET_VERSION"
+  install_rig
+elif version_is_older "$TARGET_VERSION" "$current"; then
+  echo "==> Mempertahankan rig $current (lebih baru dari default $TARGET_VERSION; set RIG_VERSION=$TARGET_VERSION untuk memaksa)"
 fi
 
 mkdir -p "$RIG_HOME"

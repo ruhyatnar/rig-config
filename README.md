@@ -39,7 +39,7 @@ Build pertama (`cargo install rig --version 0.47.2` dan `rig build`) membutuhkan
    ```
 
    Skrip ini melakukan:
-   - Memasang `rig` versi `0.47.2` lewat `cargo install rig --version 0.47.2` jika belum ada atau versinya berbeda.
+   - Memasang `rig` versi `0.47.2` bila belum ada atau lebih lama dari `0.47.2`. Jika `rig` yang terpasang sudah lebih baru, skrip tidak menurunkannya. Untuk memaksa versi tertentu (termasuk downgrade), jalankan `RIG_VERSION=0.47.2 ~/rig-config/install.sh`.
    - Mencadangkan `settings.toml` dan `mcp.json` lama (bila sudah ada) menjadi `*.before-install-<waktu>`.
    - Menyalin `rig-home/settings.toml` (izin `600`), `skills/`, `plugins/`, dan `docs/` ke `~/.rig` (atau `$RIG_HOME`).
    - Membuat `mcp.json` dari `rig-home/mcp.template.json` dengan mengganti `__RIG_HOME__` ke path sebenarnya.
@@ -168,4 +168,4 @@ Tidak ikut di repositori: `target/`, `plugins/*/target/`, `bin/`, `project/`, `s
 - **Server MCP `codegraph` atau `antislop-contrast` tidak aktif**: pastikan `npx` (Node.js) dan `python3` ada di `PATH`. Setelah memperbarui `mcp.json`, mulai ulang `rig` lalu periksa dengan `/mcp`.
 - **`rig` gagal start setelah perubahan plugin atau konfigurasi**: jalankan `rig --safe` untuk masuk tanpa plugin tambahan, periksa `settings.toml` atau pulihkan dari cadangan `*.before-install-<waktu>`, lalu jalankan `rig build`.
 - **Mengubah `mcp.json` lokal memunculkan peringatan `$HOME` saat `export.sh`**: ganti path absolut milik komputer itu dengan perintah di `PATH` (mis. `npx`) atau path di bawah `$RIG_HOME`.
-- **Ingin memperbarui versi `rig` yang dipasang `install.sh`**: ubah `RIG_VERSION` di `install.sh` (dan versi dependensi `rig-*` di `plugins/*/Cargo.toml` bila diperlukan), uji dengan `rig build`, lalu commit dan push.
+- **Ingin memperbarui versi default `rig` yang dipasang `install.sh`**: ubah `DEFAULT_RIG_VERSION` di `install.sh` (dan versi dependensi `rig-*` di `plugins/*/Cargo.toml` bila diperlukan, terutama saat update minor/major), uji dengan `rig build`, lalu commit dan push. Untuk memasang versi tertentu tanpa mengubah skrip, gunakan `RIG_VERSION=<versi> ~/rig-config/install.sh`.
