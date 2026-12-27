@@ -1,0 +1,22 @@
+[plugins]
+enable = ["rig_bridge::BridgePlugin", "rig_acp::AcpPlugin", "rig_mcp_client::McpPlugin", "rig_basics::subagents::SubagentsPlugin", "rig_basics::redact::RedactPlugin", "rig_basics::agent_picker::AgentPickerPlugin", "rig_basics::telemetry::effect_log::EffectLogPlugin", "rig_basics::telemetry::diagnostics::DiagnosticsPlugin", "rig_basics::approval::ApprovalPlugin", "rig_basics::preview::PreviewPlugin", "rig_basics::helpers::HelpersPlugin", "rig_basics::budget::BudgetPlugin", "rig_inspect::InspectPlugin", "rig_steel::SteelPlugin", "rig_mcp_client::approval::McpApprovalPlugin", "rig_linear::LinearPlugin", "rig_watch::WatchPlugin"]
+
+# Made by `rig plugin new claude_compat`.
+[[plugins.extra]]
+crate = "claude_compat"
+path = "plugins/claude_compat"
+plugin = "claude_compat::ClaudeCompatPlugin"
+
+[[plugins.extra]]
+crate = "agent_orchestrator"
+path = "plugins/agent_orchestrator"
+plugin = "agent_orchestrator::AgentOrchestratorPlugin"
+
+[model]
+default = "antigravity/claude-opus-5-5-medium"
+effort = "default"
+
+[agent_orchestrator]
+planner_turn_limit = 40
+worker_turn_limit = 100
+judge_turn_limit = 30

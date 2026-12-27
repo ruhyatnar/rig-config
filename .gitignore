@@ -1,0 +1,6 @@
+target/
+.cargo/
+*.bak
+*.before-install-*
+mcp.json
+.env

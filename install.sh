@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Pasang rig beserta konfigurasi di repo ini ke RIG_HOME (default ~/.rig) di komputer ini.
+# Aman dijalankan ulang untuk memperbarui konfigurasi setelah `git pull`.
+set -euo pipefail
+
+RIG_VERSION="0.47.2"
+REPO="$(cd "$(dirname "$0")" && pwd)"
+SRC="$REPO/rig-home"
+export RIG_HOME="${RIG_HOME:-$HOME/.rig}"
+
+need() { command -v "$1" >/dev/null || { echo "Butuh '$1': $2" >&2; exit 1; }; }
+need cargo "pasang Rust lewat https://rustup.rs"
+need rsync "pasang paket rsync (mis. sudo apt install rsync)"
+command -v npx >/dev/null || echo "Peringatan: npx (Node.js) tidak ada; MCP codegraph tidak akan jalan." >&2
+command -v python3 >/dev/null || echo "Peringatan: python3 tidak ada; MCP antislop-contrast tidak akan jalan." >&2
+
+current="$(rig --version 2>/dev/null | awk '{print $2}' || true)"
+if [ "$current" != "$RIG_VERSION" ]; then
+  echo "==> Memasang rig $RIG_VERSION (sekarang: ${current:-belum ada})"
+  cargo install rig --version "$RIG_VERSION"
+fi
+
+mkdir -p "$RIG_HOME"
+stamp="$(date +%Y%m%d%H%M%S)"
+for f in settings.toml mcp.json; do
+  [ -f "$RIG_HOME/$f" ] && cp "$RIG_HOME/$f" "$RIG_HOME/$f.before-install-$stamp"
+done
+
+echo "==> Menyalin konfigurasi ke $RIG_HOME"
+cp "$SRC/settings.toml" "$RIG_HOME/settings.toml"
+chmod 600 "$RIG_HOME/settings.toml"
+for d in skills plugins docs; do
+  [ -d "$SRC/$d" ] && rsync -a --exclude target --exclude .cargo "$SRC/$d/" "$RIG_HOME/$d/"
+done
+sed "s|__RIG_HOME__|$RIG_HOME|g" "$SRC/mcp.template.json" > "$RIG_HOME/mcp.json"
+
+# Plugin tambahan berbagi folder build agent agar dependensi tidak dikompilasi dua kali.
+for p in "$RIG_HOME"/plugins/*/; do
+  [ -f "$p/Cargo.toml" ] || continue
+  mkdir -p "$p/.cargo"
+  printf '[build]\ntarget-dir = "%s/target"\n' "$RIG_HOME" > "$p/.cargo/config.toml"
+done
+
+echo "==> rig build (pertama kali bisa beberapa menit)"
+rig build
+
+cat <<EOF
+
+Selesai. Langkah berikutnya:
+  1. Jalankan: rig
+  2. Login ke provider model dengan /login (kredensial tidak ikut di repo).
+EOF
