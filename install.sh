@@ -4,7 +4,7 @@
 # Secara default tidak menurunkan versi rig yang lebih baru; set RIG_VERSION=x.y.z untuk mem-pin versi.
 set -euo pipefail
 
-DEFAULT_RIG_VERSION="0.47.2"
+DEFAULT_RIG_VERSION="0.48.0-rc.3"
 PINNED_RIG_VERSION="${RIG_VERSION:-}"
 TARGET_VERSION="${PINNED_RIG_VERSION:-$DEFAULT_RIG_VERSION}"
 REPO="$(cd "$(dirname "$0")" && pwd)"
@@ -32,7 +32,19 @@ version_is_older() {
       if (va["pre"] == vb["pre"]) exit 1
       if (va["pre"] == "") exit 1
       if (vb["pre"] == "") exit 0
-      exit (va["pre"] < vb["pre"] ? 0 : 1)
+      # Bandingkan pengenal prerelease sesuai SemVer (dipisah titik; angka < teks).
+      na = split(va["pre"], pa, ".")
+      nb = split(vb["pre"], pb, ".")
+      limit = (na < nb) ? na : nb
+      for (i = 1; i <= limit; i++) {
+        if (pa[i] == pb[i]) continue
+        da = (pa[i] ~ /^[0-9]+$/)
+        db = (pb[i] ~ /^[0-9]+$/)
+        if (da && db) exit (pa[i] + 0 < pb[i] + 0 ? 0 : 1)
+        if (da != db) exit (da ? 0 : 1)
+        exit (pa[i] < pb[i] ? 0 : 1)
+      }
+      exit (na < nb ? 0 : 1)
     }
   '
 }
@@ -48,8 +60,12 @@ install_rig() {
 need() { command -v "$1" >/dev/null || { echo "Butuh '$1': $2" >&2; exit 1; }; }
 need cargo "pasang Rust lewat https://rustup.rs"
 need rsync "pasang paket rsync (mis. sudo apt install rsync)"
+need git "pasang git (diperlukan untuk repo ini dan dependensi plugin git seperti rig-voice)"
 command -v npx >/dev/null || echo "Peringatan: npx (Node.js) tidak ada; MCP codegraph tidak akan jalan." >&2
 command -v python3 >/dev/null || echo "Peringatan: python3 tidak ada; MCP antislop-contrast tidak akan jalan." >&2
+if [ "$(uname -s)" = "Linux" ] && ! command -v sway >/dev/null; then
+  echo "Peringatan: sway tidak ada; plugin rig_hidden_desktop_wayland tidak akan jalan." >&2
+fi
 
 current="$(rig --version 2>/dev/null | awk '{print $2}' || true)"
 if [ -n "$PINNED_RIG_VERSION" ]; then
@@ -78,8 +94,12 @@ done
 echo "==> Menyalin konfigurasi ke $RIG_HOME"
 cp "$SRC/settings.toml" "$RIG_HOME/settings.toml"
 chmod 600 "$RIG_HOME/settings.toml"
+
+# Pembungkus agy untuk [bridge] antigravity (lihat bin/agy-bridge).
+mkdir -p "$HOME/.local/bin"
+install -m 755 "$REPO/bin/agy-bridge" "$HOME/.local/bin/agy-bridge"
 for d in skills plugins docs; do
-  [ -d "$SRC/$d" ] && rsync -a --exclude target --exclude .cargo "$SRC/$d/" "$RIG_HOME/$d/"
+  [ -d "$SRC/$d" ] && rsync -a --exclude target --exclude .cargo --exclude .git --exclude __pycache__ --exclude '*.pyc' "$SRC/$d/" "$RIG_HOME/$d/"
 done
 sed "s|__RIG_HOME__|$RIG_HOME|g" "$SRC/mcp.template.json" > "$RIG_HOME/mcp.json"
 

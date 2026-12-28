@@ -1,5 +1,7 @@
 target/
 .cargo/
+__pycache__/
+*.pyc
 *.bak
 *.before-install-*
 mcp.json

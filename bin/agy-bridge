@@ -1,0 +1,39 @@
+#!/bin/sh
+# Pembungkus `agy` untuk [bridge] antigravity di rig.
+# rig hanya memberi `agy models` waktu 5 detik saat start; `agy models` sendiri
+# butuh sekitar 5 detik (ambil daftar dari jaringan), sehingga daftar kosong dan
+# model Antigravity tidak terdaftar. Di sini `models` dilayani dari cache.
+# Perintah lain (mis. `acp`) diteruskan apa adanya ke `agy` asli.
+
+REAL="${AGY_REAL:-$(command -v agy 2>/dev/null)}"
+if [ -z "$REAL" ]; then
+  echo "agy-bridge: perintah 'agy' tidak ditemukan di PATH" >&2
+  exit 127
+fi
+
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/agy-bridge/models.txt"
+
+if [ "$1" != "models" ]; then
+  exec "$REAL" "$@"
+fi
+
+mkdir -p "$(dirname "$CACHE")"
+
+if [ -s "$CACHE" ]; then
+  cat "$CACHE"
+  # Segarkan di latar belakang bila sudah lebih dari sehari. Stdio dilepas
+  # agar pipa ke rig tertutup saat pembungkus selesai.
+  if [ -n "$(find "$CACHE" -mmin +1440 2>/dev/null)" ]; then
+    setsid sh -c "\"$REAL\" models > \"$CACHE.tmp\" 2>/dev/null && [ -s \"$CACHE.tmp\" ] && mv \"$CACHE.tmp\" \"$CACHE\"" </dev/null >/dev/null 2>&1 &
+  fi
+  exit 0
+fi
+
+# Belum ada cache: ambil langsung lalu simpan.
+out=$("$REAL" models)
+status=$?
+printf '%s\n' "$out"
+if [ "$status" -eq 0 ] && [ -n "$out" ]; then
+  printf '%s\n' "$out" > "$CACHE"
+fi
+exit "$status"

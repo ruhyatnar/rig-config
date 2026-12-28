@@ -1,5 +1,5 @@
 [plugins]
-enable = ["rig_bridge::BridgePlugin", "rig_acp::AcpPlugin", "rig_mcp_client::McpPlugin", "rig_basics::subagents::SubagentsPlugin", "rig_basics::redact::RedactPlugin", "rig_basics::agent_picker::AgentPickerPlugin", "rig_basics::telemetry::effect_log::EffectLogPlugin", "rig_basics::telemetry::diagnostics::DiagnosticsPlugin", "rig_basics::approval::ApprovalPlugin", "rig_basics::preview::PreviewPlugin", "rig_basics::helpers::HelpersPlugin", "rig_basics::budget::BudgetPlugin", "rig_inspect::InspectPlugin", "rig_steel::SteelPlugin", "rig_mcp_client::approval::McpApprovalPlugin", "rig_linear::LinearPlugin", "rig_watch::WatchPlugin"]
+enable = ["rig_bridge::BridgePlugin", "rig_acp::AcpPlugin", "rig_mcp_client::McpPlugin", "rig_basics::subagents::SubagentsPlugin", "rig_basics::redact::RedactPlugin", "rig_basics::agent_picker::AgentPickerPlugin", "rig_basics::telemetry::effect_log::EffectLogPlugin", "rig_basics::telemetry::diagnostics::DiagnosticsPlugin", "rig_basics::approval::ApprovalPlugin", "rig_basics::preview::PreviewPlugin", "rig_basics::budget::BudgetPlugin", "rig_mcp_client::approval::McpApprovalPlugin", "rig_linear::LinearPlugin", "rig_watch::WatchPlugin", "rig_fold::FoldPlugin", "rig_basics::sessions::forks::ForksPlugin", "rig_db_sessions::DbSessionsPlugin", "rig_devlog::DevlogPlugin", "rig_hidden_desktop_wayland::HiddenDesktopWaylandPlugin"]
 
 # Made by `rig plugin new claude_compat`.
 [[plugins.extra]]
@@ -12,11 +12,34 @@ crate = "agent_orchestrator"
 path = "plugins/agent_orchestrator"
 plugin = "agent_orchestrator::AgentOrchestratorPlugin"
 
+# Added by `rig plugin add rig_remote_agents::RemoteAgentsPlugin`.
+[[plugins.extra]]
+crate = "rig-remote-agents"
+plugin = "rig_remote_agents::RemoteAgentsPlugin"
+version = "=0.48.0-rc.3"
+
+# Added by `rig plugin add rig_workspaces::WorkspacesPlugin`.
+[[plugins.extra]]
+crate = "rig-workspaces"
+plugin = "rig_workspaces::WorkspacesPlugin"
+version = "=0.48.0-rc.3"
+
+# Added by `rig plugin add rig_voice::VoicePlugin`.
+[[plugins.extra]]
+crate = "rig-voice"
+plugin = "rig_voice::VoicePlugin"
+git = "https://github.com/0xPlaygrounds/rig"
+rev = "v0.48.0-rc.3"
+
+[bridge]
+# agy dibungkus agar `agy models` tidak melewati batas 5 detik bridge.
+antigravity = "agy-bridge"
+
 [model]
-default = "antigravity/claude-opus-5-5-medium"
+default = "antigravity/gemini-4-hydrogen-low"
 effort = "default"
 
 [agent_orchestrator]
-planner_turn_limit = 40
-worker_turn_limit = 100
-judge_turn_limit = 30
+planner_turn_limit = 9223372036854775807
+worker_turn_limit = 9223372036854775807
+judge_turn_limit = 9223372036854775807

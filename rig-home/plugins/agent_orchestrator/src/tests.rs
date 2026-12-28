@@ -11,7 +11,8 @@ use rig_core::message::{ToolFunction, ToolName};
 use rig_core::operation::Completion;
 use rig_core::serve::ErasedHandler;
 use rig_core::serve::adapters::ModelAdapter;
-use rig_core::test_utils::{MockCompletionModel, MockError, MockStreamEvent};
+use rig_core::driver::Model;
+use rig_core::test_utils::{MockError, MockRuntime, MockScript, MockStreamEvent};
 use rig_harness::rig_ecs::effects::Handler;
 use rig_harness::rig_ecs::session_log::SessionStore;
 use rig_harness::settings::Settings;
@@ -37,6 +38,8 @@ fn app_on(store: &MemoryStore) -> (App, Receiver<()>) {
     .insert_resource(SessionStore::new(store.clone()));
     (app, wakes)
 }
+
+type MockCompletionModel = Model<MockScript, MockRuntime>;
 
 fn connect(model: &MockCompletionModel) -> Option<Connection> {
     let spec = Catalog::builtin()

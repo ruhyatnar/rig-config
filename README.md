@@ -1,6 +1,6 @@
 # rig-config
 
-Konfigurasi pribadi [rig](https://crates.io/crates/rig) (versi `0.47.2`) agar setup yang sama bisa dipasang di komputer lain: model default, plugin aktif, plugin buatan sendiri, skill, dan server MCP.
+Konfigurasi pribadi [rig](https://crates.io/crates/rig) (versi `0.48.0-rc.3`) agar setup yang sama bisa dipasang di komputer lain: model default, plugin aktif, plugin buatan sendiri, skill, dan server MCP.
 
 Repositori ini bersifat privat: `https://github.com/ruhyatnar/rig-config`.
 
@@ -10,12 +10,14 @@ Repositori ini bersifat privat: `https://github.com/ruhyatnar/rig-config`.
 | --- | --- | --- |
 | Rust (`cargo`) | Wajib | Pasang lewat [rustup.rs](https://rustup.rs). Dicek oleh `install.sh`. |
 | `rsync` | Wajib | Mis. `sudo apt install rsync` (Debian/Ubuntu) atau bawaan macOS. Dicek oleh `install.sh`. |
-| `git` | Wajib untuk clone & sinkronisasi | Tidak dicek oleh `install.sh`, tetapi dibutuhkan untuk mengambil dan memperbarui repo ini. |
+| `git` | Wajib | Dibutuhkan untuk mengambil/memperbarui repo ini serta mengambil dependensi plugin berbasis git (`rig-voice`). Dicek oleh `install.sh`. |
 | Node.js (`npx`) | Opsional (MCP `codegraph`) | Jika tidak ada, `install.sh` memberi peringatan dan server MCP `codegraph` tidak akan jalan. |
 | `python3` | Opsional (MCP `antislop-contrast`) | Jika tidak ada, `install.sh` memberi peringatan dan server MCP `antislop-contrast` tidak akan jalan. |
+| `sway` (Linux) | Opsional (`rig_hidden_desktop_wayland`) | Dibutuhkan untuk desktop Wayland headless terisolasi (`/desktop`); `firefox` juga dipakai jika membuka browser. `install.sh` memberi peringatan di Linux bila `sway` tidak ada. |
+| Audio/PipeWire (`pactl`, header ALSA) | Opsional (`rig-voice`) | Dipakai oleh fitur suara (`cpal` saat build dan `pactl` bila mengaktifkan `echo_cancel`). |
 | GitHub CLI (`gh`) | Opsional | Memudahkan login dan clone repo privat tanpa menyiapkan token manual. |
 
-Build pertama (`cargo install rig --version 0.47.2` dan `rig build`) membutuhkan koneksi internet, waktu beberapa menit, serta ruang disk beberapa GB untuk cache kompilasi Rust di `target/`.
+Build pertama (`cargo install rig --version 0.48.0-rc.3` dan `rig build`) membutuhkan koneksi internet, waktu beberapa menit, serta ruang disk beberapa GB untuk cache kompilasi Rust di `target/`.
 
 ## Instalasi di komputer baru
 
@@ -39,11 +41,12 @@ Build pertama (`cargo install rig --version 0.47.2` dan `rig build`) membutuhkan
    ```
 
    Skrip ini melakukan:
-   - Memasang `rig` versi `0.47.2` bila belum ada atau lebih lama dari `0.47.2`. Jika `rig` yang terpasang sudah lebih baru, skrip tidak menurunkannya. Untuk memaksa versi tertentu (termasuk downgrade), jalankan `RIG_VERSION=0.47.2 ~/rig-config/install.sh`.
+   - Memasang `rig` versi `0.48.0-rc.3` bila belum ada atau lebih lama dari `0.48.0-rc.3` (perbandingan versi mendukung tag prerelease SemVer seperti `-rc.3`). Jika `rig` yang terpasang sudah lebih baru, skrip tidak menurunkannya. Untuk memaksa versi tertentu (termasuk downgrade), jalankan `RIG_VERSION=0.48.0-rc.3 ~/rig-config/install.sh`.
    - Mencadangkan `settings.toml` dan `mcp.json` lama (bila sudah ada) menjadi `*.before-install-<waktu>`.
-   - Menyalin `rig-home/settings.toml` (izin `600`), `skills/`, `plugins/`, dan `docs/` ke `~/.rig` (atau `$RIG_HOME`).
+   - Menyalin `rig-home/settings.toml` (izin `600`), `skills/`, `plugins/`, dan `docs/` ke `~/.rig` (atau `$RIG_HOME`), mengecualikan `target/`, `.cargo/`, `.git/`, `__pycache__/`, dan `*.pyc`.
    - Membuat `mcp.json` dari `rig-home/mcp.template.json` dengan mengganti `__RIG_HOME__` ke path sebenarnya.
    - Membuat `<RIG_HOME>/plugins/<nama>/.cargo/config.toml` agar plugin tambahan berbagi direktori build `$RIG_HOME/target`.
+   - Memasang `bin/agy-bridge` ke `~/.local/bin/agy-bridge`. Pembungkus ini dipakai `[bridge] antigravity` agar daftar model Antigravity tidak kosong karena `agy models` melewati batas 5 detik saat rig start: hasil `agy models` disimpan di cache `${XDG_CACHE_HOME:-$HOME/.cache}/agy-bridge/models.txt` (disegarkan di latar belakang bila lebih dari 1 hari), sedangkan perintah `agy` lain diteruskan apa adanya. Pastikan `~/.local/bin` ada di `PATH`.
    - Menjalankan `rig build`.
 
 3. Jalankan `rig`, lalu login ke provider model dari dalam sesi:
@@ -80,9 +83,9 @@ rig plugin list
 
 Di dalam sesi `rig`:
 
-- `/plugins` untuk melihat plugin aktif, termasuk `claude_compat` dan `agent_orchestrator`.
+- `/plugins` untuk melihat plugin aktif, termasuk plugin bawaan yang diaktifkan di `settings.toml` serta plugin tambahan (`claude_compat`, `agent_orchestrator`, `rig-remote-agents`, `rig-workspaces`, dan `rig-voice`).
 - `/mcp` untuk memeriksa status server MCP (`context7`, `codegraph`, `antislop-contrast`).
-- `/model` untuk memastikan model default sesuai (`antigravity/claude-opus-5-5-medium`).
+- `/model` untuk memastikan model default sesuai (`antigravity/gemini-4-hydrogen-low`).
 
 ## Penggunaan sehari-hari
 
@@ -99,6 +102,7 @@ Di dalam sesi `rig`:
 | `rig plugin list` | Menampilkan daftar plugin (`on`/`off`). |
 | `rig plugin enable <nama>` | Mengaktifkan plugin di `settings.toml`. |
 | `rig plugin disable <nama>` | Menonaktifkan plugin di `settings.toml`. |
+| `rig plugin check [--build]` | Memeriksa `settings.toml` dan crate plugin lokal (dengan `--build`, ikut mengompilasi agent). |
 | `rig update` | Memasang ulang `rig` dan membangun ulang agent. |
 | `rig help` | Menampilkan bantuan lengkap. |
 
@@ -109,19 +113,32 @@ Di dalam sesi `rig`:
 | `/login`, `/logout` | Login atau logout provider model. |
 | `/model`, `/effort` | Memilih model atau mengatur tingkat reasoning. |
 | `/new`, `/resume`, `/name` | Membuat, melanjutkan, atau memberi nama sesi. |
+| `/tree`, `/fork` | Menjelajahi cabang sesi atau membuat fork sesi baru (`ForksPlugin`). |
 | `/agents`, `/compact`, `/budget`, `/usage` | Mengelola subagent, meringkas konteks, batas anggaran, dan pemakaian. |
+| `/workspace`, `/desktop`, `/voice` | Mengelola workspace terminal, desktop Wayland terisolasi, dan kontrol suara. |
 | `/mcp`, `/plugins`, `/reload`, `/update` | Memeriksa MCP/plugin, memuat ulang, atau memperbarui `rig`. |
 | `/watch`, `/help`, `/quit` | Memantau berkas, melihat bantuan, atau keluar. |
 
-### Plugin tambahan dan MCP yang disertakan
+### Plugin aktif, plugin tambahan, dan MCP yang disertakan
 
-- **Plugin `claude_compat`**: memuat `GuardPlugin`, `SecurityGuidancePlugin`, dan `LspPlugin`.
-- **Plugin `agent_orchestrator`**: menyediakan tool `orchestrate` (Planner, worker paralel, Judge/Synthesizer) dengan konfigurasi di `settings.toml` (`planner_turn_limit = 40`, `worker_turn_limit = 100`, `judge_turn_limit = 30`).
+- **Plugin bawaan tambahan (`[plugins] enable`)**:
+  - `rig_bridge::BridgePlugin`, `rig_acp::AcpPlugin`, `rig_mcp_client::McpPlugin`, `rig_mcp_client::approval::McpApprovalPlugin`
+  - `rig_basics::subagents::SubagentsPlugin`, `rig_basics::redact::RedactPlugin`, `rig_basics::agent_picker::AgentPickerPlugin`, `rig_basics::approval::ApprovalPlugin`, `rig_basics::preview::PreviewPlugin`, `rig_basics::budget::BudgetPlugin`
+  - `rig_basics::telemetry::effect_log::EffectLogPlugin`, `rig_basics::telemetry::diagnostics::DiagnosticsPlugin`
+  - `rig_linear::LinearPlugin`, `rig_watch::WatchPlugin`
+  - Tambahan di konfigurasi `0.48.0-rc.3`: `rig_fold::FoldPlugin`, `rig_basics::sessions::forks::ForksPlugin`, `rig_db_sessions::DbSessionsPlugin`, `rig_devlog::DevlogPlugin`, dan `rig_hidden_desktop_wayland::HiddenDesktopWaylandPlugin`.
+  - (`rig_basics::helpers::HelpersPlugin`, `rig_inspect::InspectPlugin`, dan `rig_steel::SteelPlugin` tidak lagi ada di `[plugins] enable`.)
+- **Plugin tambahan (`[[plugins.extra]]`)**:
+  - **`claude_compat`** (`plugins/claude_compat`): memuat `GuardPlugin`, `SecurityGuidancePlugin`, dan `LspPlugin`.
+  - **`agent_orchestrator`** (`plugins/agent_orchestrator`): menyediakan tool `orchestrate` (Planner, worker paralel, Judge/Synthesizer). Batas giliran di `settings.toml` (`planner_turn_limit`, `worker_turn_limit`, `judge_turn_limit`) disetel ke `9223372036854775807` (`i64::MAX`, praktis tanpa batas).
+  - **`rig-remote-agents`** (`version = "=0.48.0-rc.3"`): `rig_remote_agents::RemoteAgentsPlugin` untuk pesan dan laporan turn antar sesi `rig` lewat link daemon lokal.
+  - **`rig-workspaces`** (`version = "=0.48.0-rc.3"`): `rig_workspaces::WorkspacesPlugin` untuk perintah `/workspace` dan pane terminal pseudo-terminal yang menampilkan sesi `rig` lain di dalam TUI.
+  - **`rig-voice`** (`git = "https://github.com/0xPlaygrounds/rig"`, `rev = "v0.48.0-rc.3"`): `rig_voice::VoicePlugin` untuk kontrol suara lewat model live (OpenAI Realtime, Gemini Live, atau Grok Voice) melalui `/voice` dan `Ctrl+T`.
 - **Server MCP**:
   - `context7` (HTTP: `https://mcp.context7.com/mcp`)
   - `codegraph` (stdio via `npx -y @colbymchenry/codegraph serve --mcp --no-telemetry`)
   - `antislop-contrast` (stdio via `python3 <RIG_HOME>/skills/antislop/antislop-human/contrast-mcp.py`)
-- **Skill**: `antislop`, `explore`, `playwright-cli`, `ponytail`, `risk-judge`, `security-review`, `superpowers`, `test-runner`, `writing-rig-plugins`.
+- **Skill**: `antislop`, `explore`, `playwright-cli`, `ponytail` (termasuk `ponytail-task-to-pr`), `risk-judge`, `security-review`, `superpowers`, `test-runner`, `writing-rig-plugins`.
 
 ## Sinkronisasi antar komputer
 
@@ -136,7 +153,7 @@ git add -A && git commit -m "perbarui konfigurasi rig" && git push
 
 Catatan `export.sh`:
 - Menolak berjalan bila `settings.toml` memiliki baris yang tampak berisi rahasia (`api_key`, `token`, `secret`, `password`).
-- Menyalin `skills/`, `plugins/`, dan `docs/` dengan `rsync -aL --delete` sehingga symlink skill (mis. ke cache plugin Claude Code) diubah menjadi berkas biasa, sedangkan `target/` dan `.cargo/` dikecualikan.
+- Menyalin `skills/`, `plugins/`, dan `docs/` dengan `rsync -aL --delete` sehingga symlink skill (mis. ke cache plugin Claude Code) diubah menjadi berkas biasa, sedangkan `target/`, `.cargo/`, `.git/`, `__pycache__/`, dan `*.pyc` dikecualikan.
 - Mengganti path `$RIG_HOME` menjadi `__RIG_HOME__` di `rig-home/mcp.template.json` dan memberi peringatan bila masih ada path `$HOME` yang tersisa.
 - Tidak melakukan commit atau push otomatis; periksa `git status` / `git diff` sebelum commit.
 
@@ -154,13 +171,14 @@ cd ~/rig-config && git pull && ./install.sh
 | --- | --- |
 | `install.sh` | Memasang `rig` (bila perlu), menyalin konfigurasi ke `$RIG_HOME`, membuat `mcp.json` dan `.cargo/config.toml`, lalu menjalankan `rig build`. |
 | `export.sh` | Menyalin konfigurasi portabel dari `$RIG_HOME` kembali ke `rig-home/`. |
-| `rig-home/settings.toml` | Model default, daftar plugin aktif, plugin tambahan, dan konfigurasi orchestrator. |
+| `bin/agy-bridge` | Pembungkus `agy` yang dipasang ke `~/.local/bin/agy-bridge` untuk `[bridge] antigravity`. |
+| `rig-home/settings.toml` | Model default, daftar plugin aktif, plugin tambahan, konfigurasi bridge, dan orchestrator. |
 | `rig-home/mcp.template.json` | Template konfigurasi server MCP dengan placeholder `__RIG_HOME__`. |
-| `rig-home/plugins/` | Source code plugin tambahan (`claude_compat`, `agent_orchestrator`) tanpa folder `target/`. |
+| `rig-home/plugins/` | Source code plugin lokal (`claude_compat`, `agent_orchestrator`) tanpa folder `target/`. Plugin `rig-remote-agents`, `rig-workspaces`, dan `rig-voice` diambil Cargo dari crates.io/git saat `rig build`. |
 | `rig-home/skills/` | Salinan skill lengkap tanpa symlink. |
 | `rig-home/docs/` | Catatan rencana dan spesifikasi plugin. |
 
-Tidak ikut di repositori: `target/`, `plugins/*/target/`, `bin/`, `project/`, `sessions/`, `bridge/`, `run/`, `data/`, `projects/`, cadangan `*.before-install-*`, `mcp.json` lokal, dan kredensial login.
+Tidak ikut di repositori: `__pycache__/`, `*.pyc`, `*.bak`, `.env`, serta isi runtime di `$RIG_HOME` seperti `target/`, `plugins/*/target/`, `$RIG_HOME/bin/`, `project/`, `sessions/`, `bridge/`, `link/`, `run/`, `data/`, `projects/`, `.superpowers/`, `.settings.toml.lock`, `build.log`, cadangan `*.before-install-*`, `mcp.json` lokal, dan kredensial login.
 
 ## Troubleshooting
 
@@ -168,4 +186,5 @@ Tidak ikut di repositori: `target/`, `plugins/*/target/`, `bin/`, `project/`, `s
 - **Server MCP `codegraph` atau `antislop-contrast` tidak aktif**: pastikan `npx` (Node.js) dan `python3` ada di `PATH`. Setelah memperbarui `mcp.json`, mulai ulang `rig` lalu periksa dengan `/mcp`.
 - **`rig` gagal start setelah perubahan plugin atau konfigurasi**: jalankan `rig --safe` untuk masuk tanpa plugin tambahan, periksa `settings.toml` atau pulihkan dari cadangan `*.before-install-<waktu>`, lalu jalankan `rig build`.
 - **Mengubah `mcp.json` lokal memunculkan peringatan `$HOME` saat `export.sh`**: ganti path absolut milik komputer itu dengan perintah di `PATH` (mis. `npx`) atau path di bawah `$RIG_HOME`.
-- **Ingin memperbarui versi default `rig` yang dipasang `install.sh`**: ubah `DEFAULT_RIG_VERSION` di `install.sh` (dan versi dependensi `rig-*` di `plugins/*/Cargo.toml` bila diperlukan, terutama saat update minor/major), uji dengan `rig build`, lalu commit dan push. Untuk memasang versi tertentu tanpa mengubah skrip, gunakan `RIG_VERSION=<versi> ~/rig-config/install.sh`.
+- **Daftar model Antigravity kosong atau usang**: pastikan `~/.local/bin` ada di `PATH` dan perintah `agy` terpasang (atau atur `AGY_REAL`). Untuk memaksa pembaruan daftar model, hapus `~/.cache/agy-bridge/models.txt` lalu jalankan ulang `rig`.
+- **Ingin memperbarui versi default `rig` yang dipasang `install.sh`**: ubah `DEFAULT_RIG_VERSION` di `install.sh`, perbarui versi dependensi `rig-*` di `rig-home/plugins/*/Cargo.toml` serta `version` (`rig-remote-agents`, `rig-workspaces`) dan `rev` (`rig-voice`) di `rig-home/settings.toml`, uji dengan `rig build`, lalu commit dan push. Untuk memasang versi tertentu tanpa mengubah skrip, gunakan `RIG_VERSION=<versi> ~/rig-config/install.sh`.

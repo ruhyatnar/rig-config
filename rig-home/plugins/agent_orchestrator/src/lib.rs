@@ -646,7 +646,7 @@ fn on_helper_end(
         TurnOutcome::Answered(message) => message
             .final_answer()
             .ok_or_else(|| "ended without a final message".to_owned()),
-        TurnOutcome::Failed(why) => Err(short(why)),
+        TurnOutcome::Failed(why) => Err(short(&why.to_string())),
         TurnOutcome::Stopped(stop) => match stop.cause() {
             StopCause::User => Err("stopped".to_owned()),
             cause => Err(format!("stopped: {cause}")),
@@ -709,7 +709,7 @@ fn limit_model_calls(
             );
             commands
                 .entity(turn)
-                .try_insert_if_new(TurnOutcome::Failed(why));
+                .try_insert_if_new(TurnOutcome::Failed(TurnFailure::final_failure(why)));
         }
     }
 }

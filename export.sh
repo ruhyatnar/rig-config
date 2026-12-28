@@ -20,9 +20,10 @@ cp "$RIG_HOME/settings.toml" "$DEST/settings.toml"
 
 # -L: sebagian skill adalah symlink ke cache plugin Claude Code, jadi isinya yang disalin.
 # target/ adalah hasil build; .cargo/ berisi path target-dir lokal yang dibuat ulang oleh install.sh.
+# Kecualikan juga metadata git dan artefak cache Python.
 for d in skills plugins docs; do
   [ -d "$RIG_HOME/$d" ] || continue
-  rsync -aL --delete --exclude target --exclude .cargo "$RIG_HOME/$d/" "$DEST/$d/"
+  rsync -aL --delete --exclude target --exclude .cargo --exclude .git --exclude __pycache__ --exclude '*.pyc' "$RIG_HOME/$d/" "$DEST/$d/"
 done
 
 if [ -f "$RIG_HOME/mcp.json" ]; then
