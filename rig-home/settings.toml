@@ -40,6 +40,6 @@ default = "antigravity/gemini-4-hydrogen-low"
 effort = "default"
 
 [agent_orchestrator]
-planner_turn_limit = 9223372036854775807
-worker_turn_limit = 9223372036854775807
-judge_turn_limit = 9223372036854775807
+planner_turn_limit = 6
+worker_turn_limit = 20
+judge_turn_limit = 8

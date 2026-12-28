@@ -131,7 +131,9 @@ Di dalam sesi `rig`:
   - (`rig_basics::helpers::HelpersPlugin`, `rig_inspect::InspectPlugin`, dan `rig_steel::SteelPlugin` tidak lagi ada di `[plugins] enable`.)
 - **Plugin tambahan (`[[plugins.extra]]`)**:
   - **`claude_compat`** (`plugins/claude_compat`): memuat `GuardPlugin`, `SecurityGuidancePlugin`, dan `LspPlugin`.
-  - **`agent_orchestrator`** (`plugins/agent_orchestrator`): menyediakan tool `orchestrate` (Planner, worker paralel, Judge/Synthesizer). Batas giliran di `settings.toml` (`planner_turn_limit`, `worker_turn_limit`, `judge_turn_limit`) disetel ke `9223372036854775807` (`i64::MAX`, praktis tanpa batas).
+
+    `SecurityGuidancePlugin` membutuhkan Claude Code plugin `security-guidance` terpasang (berkas `hooks/security_reminder_hook.py` di `~/.claude/plugins/cache/claude-plugins-official/security-guidance/`), karena skrip tersebut tidak ikut tersalin oleh `export.sh`. Tanpa itu, plugin diam-diam tidak aktif di komputer lain.
+  - **`agent_orchestrator`** (`plugins/agent_orchestrator`): menyediakan tool `orchestrate` (Planner, worker paralel, Judge/Synthesizer). Batas giliran di `settings.toml` (`planner_turn_limit`, `worker_turn_limit`, `judge_turn_limit`) disetel ke `6`, `20`, dan `8` (sama dengan default kode).
   - **`rig-remote-agents`** (`version = "=0.48.0-rc.3"`): `rig_remote_agents::RemoteAgentsPlugin` untuk pesan dan laporan turn antar sesi `rig` lewat link daemon lokal.
   - **`rig-workspaces`** (`version = "=0.48.0-rc.3"`): `rig_workspaces::WorkspacesPlugin` untuk perintah `/workspace` dan pane terminal pseudo-terminal yang menampilkan sesi `rig` lain di dalam TUI.
   - **`rig-voice`** (`git = "https://github.com/0xPlaygrounds/rig"`, `rev = "v0.48.0-rc.3"`): `rig_voice::VoicePlugin` untuk kontrol suara lewat model live (OpenAI Realtime, Gemini Live, atau Grok Voice) melalui `/voice` dan `Ctrl+T`.
@@ -139,7 +141,7 @@ Di dalam sesi `rig`:
   - `context7` (HTTP: `https://mcp.context7.com/mcp`)
   - `codegraph` (stdio via `npx -y @colbymchenry/codegraph serve --mcp --no-telemetry`)
   - `antislop-contrast` (stdio via `python3 <RIG_HOME>/skills/antislop/antislop-human/contrast-mcp.py`)
-- **Skill**: `antislop`, `explore`, `playwright-cli`, `ponytail` (termasuk `ponytail-task-to-pr`), `risk-judge`, `security-review`, `superpowers`, `test-runner`, `writing-rig-plugins`.
+- **Skill**: `antislop`, `explore`, `playwright-cli`, `ponytail` (termasuk `ponytail-task-to-pr`), `security-review`, `superpowers`, `test-runner`, `writing-rig-plugins`.
 
 ## Sinkronisasi antar komputer
 
