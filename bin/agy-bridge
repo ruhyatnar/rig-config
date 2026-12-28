@@ -24,7 +24,7 @@ if [ -s "$CACHE" ]; then
   # Segarkan di latar belakang bila sudah lebih dari sehari. Stdio dilepas
   # agar pipa ke rig tertutup saat pembungkus selesai.
   if [ -n "$(find "$CACHE" -mmin +1440 2>/dev/null)" ]; then
-    setsid sh -c "\"$REAL\" models > \"$CACHE.tmp\" 2>/dev/null && [ -s \"$CACHE.tmp\" ] && mv \"$CACHE.tmp\" \"$CACHE\"" </dev/null >/dev/null 2>&1 &
+    setsid sh -c '"$1" models > "$2.tmp" 2>/dev/null && [ -s "$2.tmp" ] && mv "$2.tmp" "$2" || rm -f "$2.tmp"' _ "$REAL" "$CACHE" </dev/null >/dev/null 2>&1 &
   fi
   exit 0
 fi

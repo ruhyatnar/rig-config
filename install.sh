@@ -63,8 +63,11 @@ need rsync "pasang paket rsync (mis. sudo apt install rsync)"
 need git "pasang git (diperlukan untuk repo ini dan dependensi plugin git seperti rig-voice)"
 command -v npx >/dev/null || echo "Peringatan: npx (Node.js) tidak ada; MCP codegraph tidak akan jalan." >&2
 command -v python3 >/dev/null || echo "Peringatan: python3 tidak ada; MCP antislop-contrast tidak akan jalan." >&2
-if [ "$(uname -s)" = "Linux" ] && ! command -v sway >/dev/null; then
-  echo "Peringatan: sway tidak ada; plugin rig_hidden_desktop_wayland tidak akan jalan." >&2
+if [ "$(uname -s)" = "Linux" ]; then
+  command -v sway >/dev/null || echo "Peringatan: sway tidak ada; plugin rig_hidden_desktop_wayland tidak akan jalan." >&2
+  if ! command -v pkg-config >/dev/null || ! pkg-config --exists alsa 2>/dev/null; then
+    echo "Peringatan: pkg-config atau header ALSA (mis. libasound2-dev) tidak ada; build rig-voice (cpal) bisa gagal." >&2
+  fi
 fi
 
 current="$(rig --version 2>/dev/null | awk '{print $2}' || true)"
@@ -98,8 +101,13 @@ chmod 600 "$RIG_HOME/settings.toml"
 # Pembungkus agy untuk [bridge] antigravity (lihat bin/agy-bridge).
 mkdir -p "$HOME/.local/bin"
 install -m 755 "$REPO/bin/agy-bridge" "$HOME/.local/bin/agy-bridge"
+case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) echo "Peringatan: $HOME/.local/bin tidak ada di PATH; [bridge] antigravity (agy-bridge) tidak akan ditemukan." >&2 ;;
+esac
 for d in skills plugins docs; do
-  [ -d "$SRC/$d" ] && rsync -a --exclude target --exclude .cargo --exclude .git --exclude __pycache__ --exclude '*.pyc' "$SRC/$d/" "$RIG_HOME/$d/"
+  [ -d "$SRC/$d" ] || continue
+  rsync -a --exclude target --exclude .cargo --exclude .git --exclude __pycache__ --exclude '*.pyc' "$SRC/$d/" "$RIG_HOME/$d/"
 done
 sed "s|__RIG_HOME__|$RIG_HOME|g" "$SRC/mcp.template.json" > "$RIG_HOME/mcp.json"
 

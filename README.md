@@ -14,7 +14,8 @@ Repositori ini bersifat privat: `https://github.com/ruhyatnar/rig-config`.
 | Node.js (`npx`) | Opsional (MCP `codegraph`) | Jika tidak ada, `install.sh` memberi peringatan dan server MCP `codegraph` tidak akan jalan. |
 | `python3` | Opsional (MCP `antislop-contrast`) | Jika tidak ada, `install.sh` memberi peringatan dan server MCP `antislop-contrast` tidak akan jalan. |
 | `sway` (Linux) | Opsional (`rig_hidden_desktop_wayland`) | Dibutuhkan untuk desktop Wayland headless terisolasi (`/desktop`); `firefox` juga dipakai jika membuka browser. `install.sh` memberi peringatan di Linux bila `sway` tidak ada. |
-| Audio/PipeWire (`pactl`, header ALSA) | Opsional (`rig-voice`) | Dipakai oleh fitur suara (`cpal` saat build dan `pactl` bila mengaktifkan `echo_cancel`). |
+| `pkg-config` + header ALSA (Linux) | Wajib (build `rig-voice`) | Dibutuhkan saat `rig build` karena `rig-voice` memakai `cpal`/`alsa-sys` (mis. `pkg-config` dan `libasound2-dev` di Debian/Ubuntu). `install.sh` memberi peringatan di Linux bila tidak ditemukan. |
+| PipeWire/PulseAudio (`pactl`) | Opsional (`rig-voice`) | Hanya dipakai bila mengaktifkan `echo_cancel`. |
 | GitHub CLI (`gh`) | Opsional | Memudahkan login dan clone repo privat tanpa menyiapkan token manual. |
 
 Build pertama (`cargo install rig --version 0.48.0-rc.3` dan `rig build`) membutuhkan koneksi internet, waktu beberapa menit, serta ruang disk beberapa GB untuk cache kompilasi Rust di `target/`.
