@@ -10,12 +10,12 @@ Repositori ini bersifat privat: `https://github.com/ruhyatnar/rig-config`.
 | --- | --- | --- |
 | Rust (`cargo`) | Wajib | Pasang lewat [rustup.rs](https://rustup.rs). Dicek oleh `install.sh`. |
 | `rsync` | Wajib | Mis. `sudo apt install rsync` (Debian/Ubuntu) atau bawaan macOS. Dicek oleh `install.sh`. |
-| `git` | Wajib | Dibutuhkan untuk mengambil/memperbarui repo ini serta mengambil dependensi plugin berbasis git (`rig-voice`). Dicek oleh `install.sh`. |
+| `git` | Wajib | Dibutuhkan untuk mengambil/memperbarui repo ini serta mengambil dependensi plugin berbasis git bila diaktifkan (`rig-voice`). Dicek oleh `install.sh`. |
 | Node.js (`npx`) | Opsional (MCP `codegraph`) | Jika tidak ada, `install.sh` memberi peringatan dan server MCP `codegraph` tidak akan jalan. |
 | `python3` | Opsional (MCP `antislop-contrast`) | Jika tidak ada, `install.sh` memberi peringatan dan server MCP `antislop-contrast` tidak akan jalan. |
 | `sway` (Linux) | Opsional (`rig_hidden_desktop_wayland`) | Dibutuhkan untuk desktop Wayland headless terisolasi (`/desktop`); `firefox` juga dipakai jika membuka browser. `install.sh` memberi peringatan di Linux bila `sway` tidak ada. |
-| `pkg-config` + header ALSA (Linux) | Wajib (build `rig-voice`) | Dibutuhkan saat `rig build` karena `rig-voice` memakai `cpal`/`alsa-sys` (mis. `pkg-config` dan `libasound2-dev` di Debian/Ubuntu). `install.sh` memberi peringatan di Linux bila tidak ditemukan. |
-| PipeWire/PulseAudio (`pactl`) | Opsional (`rig-voice`) | Hanya dipakai bila mengaktifkan `echo_cancel`. |
+| `pkg-config` + header ALSA (Linux) | Opsional (bila `rig-voice` diaktifkan) | `rig-voice` nonaktif secara default. Dibutuhkan saat `rig build` hanya jika `rig_voice::VoicePlugin` diaktifkan karena memakai `cpal`/`alsa-sys` (mis. `pkg-config` dan `libasound2-dev` di Debian/Ubuntu). `install.sh` hanya memberi peringatan di Linux bila `rig-voice` aktif dan paket tersebut tidak ditemukan. |
+| PipeWire/PulseAudio (`pactl`) | Opsional (bila `rig-voice` diaktifkan) | Nonaktif secara default; hanya dipakai bila mengaktifkan `rig-voice` dan `echo_cancel`. |
 | GitHub CLI (`gh`) | Opsional | Memudahkan login dan clone repo privat tanpa menyiapkan token manual. |
 
 Build pertama (`cargo install rig --version 0.48.0-rc.3` dan `rig build`) membutuhkan koneksi internet, waktu beberapa menit, serta ruang disk beberapa GB untuk cache kompilasi Rust di `target/`.
@@ -84,7 +84,7 @@ rig plugin list
 
 Di dalam sesi `rig`:
 
-- `/plugins` untuk melihat plugin aktif, termasuk plugin bawaan yang diaktifkan di `settings.toml` serta plugin tambahan (`claude_compat`, `agent_orchestrator`, `rig-remote-agents`, `rig-workspaces`, dan `rig-voice`).
+- `/plugins` untuk melihat plugin aktif, termasuk plugin bawaan yang diaktifkan di `settings.toml` serta plugin tambahan (`claude_compat`, `agent_orchestrator`, `rig-remote-agents`, `rig-workspaces`; sedangkan `rig-voice` nonaktif secara default).
 - `/mcp` untuk memeriksa status server MCP (`context7`, `codegraph`, `antislop-contrast`).
 - `/model` untuk memastikan model default sesuai (`antigravity/gemini-4-hydrogen-low`).
 
@@ -116,7 +116,7 @@ Di dalam sesi `rig`:
 | `/new`, `/resume`, `/name` | Membuat, melanjutkan, atau memberi nama sesi. |
 | `/tree`, `/fork` | Menjelajahi cabang sesi atau membuat fork sesi baru (`ForksPlugin`). |
 | `/agents`, `/compact`, `/budget`, `/usage` | Mengelola subagent, meringkas konteks, batas anggaran, dan pemakaian. |
-| `/workspace`, `/desktop`, `/voice` | Mengelola workspace terminal, desktop Wayland terisolasi, dan kontrol suara. |
+| `/workspace`, `/desktop`, `/voice` | Mengelola workspace terminal, desktop Wayland terisolasi, dan kontrol suara (jika `rig-voice` diaktifkan). |
 | `/mcp`, `/plugins`, `/reload`, `/update` | Memeriksa MCP/plugin, memuat ulang, atau memperbarui `rig`. |
 | `/watch`, `/help`, `/quit` | Memantau berkas, melihat bantuan, atau keluar. |
 
@@ -136,7 +136,7 @@ Di dalam sesi `rig`:
   - **`agent_orchestrator`** (`plugins/agent_orchestrator`): menyediakan tool `orchestrate` (Planner, worker paralel, Judge/Synthesizer). Batas giliran di `settings.toml` (`planner_turn_limit`, `worker_turn_limit`, `judge_turn_limit`) disetel ke `6`, `20`, dan `8` (sama dengan default kode).
   - **`rig-remote-agents`** (`version = "=0.48.0-rc.3"`): `rig_remote_agents::RemoteAgentsPlugin` untuk pesan dan laporan turn antar sesi `rig` lewat link daemon lokal.
   - **`rig-workspaces`** (`version = "=0.48.0-rc.3"`): `rig_workspaces::WorkspacesPlugin` untuk perintah `/workspace` dan pane terminal pseudo-terminal yang menampilkan sesi `rig` lain di dalam TUI.
-  - **`rig-voice`** (`git = "https://github.com/0xPlaygrounds/rig"`, `rev = "v0.48.0-rc.3"`): `rig_voice::VoicePlugin` untuk kontrol suara lewat model live (OpenAI Realtime, Gemini Live, atau Grok Voice) melalui `/voice` dan `Ctrl+T`.
+  - **`rig-voice`** (`git = "https://github.com/0xPlaygrounds/rig"`, `rev = "v0.48.0-rc.3"`, **nonaktif secara default**): `rig_voice::VoicePlugin` untuk kontrol suara lewat model live (OpenAI Realtime, Gemini Live, atau Grok Voice) melalui `/voice` dan `Ctrl+T`. Dinonaktifkan lewat `[plugins] disable = ["rig_voice::VoicePlugin"]` karena memakai `cpal`/`alsa-sys` (ALSA) sehingga `rig build` tidak memerlukan `pkg-config`/`libasound2-dev`. Untuk mengaktifkannya di Linux, pasang `pkg-config` dan `libasound2-dev`, lalu jalankan `rig plugin enable rig_voice::VoicePlugin` diikuti `rig build` (atau `/reload`).
 - **Server MCP**:
   - `context7` (HTTP: `https://mcp.context7.com/mcp`)
   - `codegraph` (stdio via `npx -y @colbymchenry/codegraph serve --mcp --no-telemetry`)
@@ -175,9 +175,9 @@ cd ~/rig-config && git pull && ./install.sh
 | `install.sh` | Memasang `rig` (bila perlu), menyalin konfigurasi ke `$RIG_HOME`, membuat `mcp.json` dan `.cargo/config.toml`, lalu menjalankan `rig build`. |
 | `export.sh` | Menyalin konfigurasi portabel dari `$RIG_HOME` kembali ke `rig-home/`. |
 | `bin/agy-bridge` | Pembungkus `agy` yang dipasang ke `~/.local/bin/agy-bridge` untuk `[bridge] antigravity`. |
-| `rig-home/settings.toml` | Model default, daftar plugin aktif, plugin tambahan, konfigurasi bridge, dan orchestrator. |
+| `rig-home/settings.toml` | Model default, daftar plugin aktif dan nonaktif default, plugin tambahan, konfigurasi bridge, dan orchestrator. |
 | `rig-home/mcp.template.json` | Template konfigurasi server MCP dengan placeholder `__RIG_HOME__`. |
-| `rig-home/plugins/` | Source code plugin lokal (`claude_compat`, `agent_orchestrator`) tanpa folder `target/`. Plugin `rig-remote-agents`, `rig-workspaces`, dan `rig-voice` diambil Cargo dari crates.io/git saat `rig build`. |
+| `rig-home/plugins/` | Source code plugin lokal (`claude_compat`, `agent_orchestrator`) tanpa folder `target/`. Plugin `rig-remote-agents` dan `rig-workspaces` diambil Cargo dari crates.io saat `rig build`; `rig-voice` hanya diambil dan dikompilasi bila diaktifkan. |
 | `rig-home/skills/` | Salinan skill lengkap tanpa symlink. |
 | `rig-home/docs/` | Catatan rencana dan spesifikasi plugin. |
 

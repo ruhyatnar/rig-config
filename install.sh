@@ -57,16 +57,36 @@ install_rig() {
   fi
 }
 
+plugin_disabled() {
+  awk -v target="\"$1\"" '
+    /^\[plugins\][[:space:]]*($|#)/ { in_plugins = 1; next }
+    /^\[/ { in_plugins = 0; in_disable = 0; next }
+    !in_plugins { next }
+    {
+      line = $0
+      sub(/#.*/, "", line)
+      if (!in_disable && line ~ /^[[:space:]]*disable[[:space:]]*=/) in_disable = 1
+      if (in_disable) {
+        if (index(line, target) > 0) { found = 1; exit 0 }
+        if (line ~ /\]/) in_disable = 0
+      }
+    }
+    END { exit (found ? 0 : 1) }
+  ' "$SRC/settings.toml"
+}
+
 need() { command -v "$1" >/dev/null || { echo "Butuh '$1': $2" >&2; exit 1; }; }
 need cargo "pasang Rust lewat https://rustup.rs"
 need rsync "pasang paket rsync (mis. sudo apt install rsync)"
-need git "pasang git (diperlukan untuk repo ini dan dependensi plugin git seperti rig-voice)"
+need git "pasang git (diperlukan untuk repo ini dan dependensi plugin git bila diaktifkan seperti rig-voice)"
 command -v npx >/dev/null || echo "Peringatan: npx (Node.js) tidak ada; MCP codegraph tidak akan jalan." >&2
 command -v python3 >/dev/null || echo "Peringatan: python3 tidak ada; MCP antislop-contrast tidak akan jalan." >&2
 if [ "$(uname -s)" = "Linux" ]; then
   command -v sway >/dev/null || echo "Peringatan: sway tidak ada; plugin rig_hidden_desktop_wayland tidak akan jalan." >&2
-  if ! command -v pkg-config >/dev/null || ! pkg-config --exists alsa 2>/dev/null; then
-    echo "Peringatan: pkg-config atau header ALSA (mis. libasound2-dev) tidak ada; build rig-voice (cpal) bisa gagal." >&2
+  if grep -q '"rig_voice::VoicePlugin"' "$SRC/settings.toml" && ! plugin_disabled "rig_voice::VoicePlugin"; then
+    if ! command -v pkg-config >/dev/null || ! pkg-config --exists alsa 2>/dev/null; then
+      echo "Peringatan: pkg-config atau header ALSA (mis. libasound2-dev) tidak ada; build rig-voice (cpal) bisa gagal." >&2
+    fi
   fi
 fi
 

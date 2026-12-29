@@ -1,5 +1,6 @@
 [plugins]
 enable = ["rig_bridge::BridgePlugin", "rig_acp::AcpPlugin", "rig_mcp_client::McpPlugin", "rig_basics::subagents::SubagentsPlugin", "rig_basics::redact::RedactPlugin", "rig_basics::agent_picker::AgentPickerPlugin", "rig_basics::telemetry::effect_log::EffectLogPlugin", "rig_basics::telemetry::diagnostics::DiagnosticsPlugin", "rig_basics::approval::ApprovalPlugin", "rig_basics::preview::PreviewPlugin", "rig_basics::budget::BudgetPlugin", "rig_mcp_client::approval::McpApprovalPlugin", "rig_linear::LinearPlugin", "rig_watch::WatchPlugin", "rig_fold::FoldPlugin", "rig_basics::sessions::forks::ForksPlugin", "rig_db_sessions::DbSessionsPlugin", "rig_devlog::DevlogPlugin", "rig_hidden_desktop_wayland::HiddenDesktopWaylandPlugin"]
+disable = ["rig_voice::VoicePlugin"]
 
 # Made by `rig plugin new claude_compat`.
 [[plugins.extra]]
