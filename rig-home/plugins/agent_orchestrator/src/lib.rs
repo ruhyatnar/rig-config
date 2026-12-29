@@ -134,7 +134,7 @@ pub struct OrchestrationJob {
 }
 
 impl OrchestrationJob {
-    fn spawn_planner(&self, job: Entity, tool_sets: &ToolSets, commands: &mut Commands) {
+    fn spawn_planner(&self, job: Entity, commands: &mut Commands) {
         let brief = prompts::build_planner_brief(
             &self.task,
             self.requested_mode,
@@ -146,7 +146,7 @@ impl OrchestrationJob {
             HelperRole::Planner,
             "orchestrate: plan".to_owned(),
             brief,
-            tool_sets.read_only.clone(),
+            Vec::new(),
             commands,
         );
     }
@@ -473,8 +473,6 @@ fn live_tool_sets(
 fn on_orchestrate(
     called: On<ToolCalled<OrchestrateArgs>>,
     spawned_by: Query<(), With<SpawnedBy>>,
-    access: Query<&ToolAccess>,
-    tools: Query<(&ToolDef, Option<&Footprint>)>,
     mut calls: Query<&mut Decision, ToolCalls>,
     config: Res<OrchestratorConfig>,
     mut commands: Commands,
@@ -513,7 +511,6 @@ fn on_orchestrate(
         explicit_approaches.len(),
         config.max_workers,
     );
-    let tool_sets = live_tool_sets(parent, &access, &tools);
 
     let job = OrchestrationJob {
         parent,
@@ -554,7 +551,7 @@ fn on_orchestrate(
         finished: false,
     };
 
-    job.spawn_planner(call, &tool_sets, &mut commands);
+    job.spawn_planner(call, &mut commands);
     commands.entity(call).insert(job);
 }
 

@@ -299,10 +299,11 @@ fn full_three_stage_pipeline_inherits_model_effort_and_tools_in_decompose_mode()
         .iter()
         .find(|r| r.role == HelperRole::Planner)
         .expect("planner observed");
-    assert!(planner_rec.tools.contains(&"read".to_owned()));
-    assert!(planner_rec.tools.contains(&"lsp_diagnostics".to_owned()));
-    assert!(!planner_rec.tools.contains(&"edit".to_owned()));
-    assert!(!planner_rec.tools.contains(&"shell".to_owned()));
+    assert!(
+        planner_rec.tools.is_empty(),
+        "planner must receive no tools, got {:?}",
+        planner_rec.tools
+    );
 
     let worker0_rec = observed
         .records
@@ -1084,18 +1085,26 @@ fn footprint_readonly_tools_and_anti_recursion_filter_helper_and_run_steel() {
             rec.role
         );
     }
-    for role in [HelperRole::Planner, HelperRole::Judge] {
-        let rec = observed
-            .records
-            .iter()
-            .find(|r| r.role == role)
-            .expect("role observed");
-        assert!(
-            rec.tools.contains(&"glob_search".to_owned()),
-            "{role:?} must receive Footprint read-only open tool `glob_search`, got {:?}",
-            rec.tools
-        );
-    }
+    let planner_rec = observed
+        .records
+        .iter()
+        .find(|r| r.role == HelperRole::Planner)
+        .expect("planner observed");
+    assert!(
+        planner_rec.tools.is_empty(),
+        "planner must receive no tools, got {:?}",
+        planner_rec.tools
+    );
+    let judge_rec = observed
+        .records
+        .iter()
+        .find(|r| r.role == HelperRole::Judge)
+        .expect("judge observed");
+    assert!(
+        judge_rec.tools.contains(&"glob_search".to_owned()),
+        "Judge must receive Footprint read-only open tool `glob_search`, got {:?}",
+        judge_rec.tools
+    );
 }
 
 #[test]

@@ -133,7 +133,7 @@ Di dalam sesi `rig`:
   - **`claude_compat`** (`plugins/claude_compat`): memuat `GuardPlugin`, `SecurityGuidancePlugin`, dan `LspPlugin`.
 
     `SecurityGuidancePlugin` membutuhkan Claude Code plugin `security-guidance` terpasang (berkas `hooks/security_reminder_hook.py` di `~/.claude/plugins/cache/claude-plugins-official/security-guidance/`), karena skrip tersebut tidak ikut tersalin oleh `export.sh`. Tanpa itu, plugin diam-diam tidak aktif di komputer lain.
-  - **`agent_orchestrator`** (`plugins/agent_orchestrator`): menyediakan tool `orchestrate` (Planner, worker paralel, Judge/Synthesizer). Batas giliran di `settings.toml` (`planner_turn_limit`, `worker_turn_limit`, `judge_turn_limit`) disetel ke `6`, `20`, dan `8` (sama dengan default kode).
+  - **`agent_orchestrator`** (`plugins/agent_orchestrator`): menyediakan tool `orchestrate` (Planner tanpa tool yang langsung menyusun rencana JSON dari brief tugas, worker paralel, Judge/Synthesizer). Batas giliran di `settings.toml` (`planner_turn_limit`, `worker_turn_limit`, `judge_turn_limit`) disetel ke `6`, `20`, dan `8` (sama dengan default kode).
   - **`rig-remote-agents`** (`version = "=0.48.0-rc.3"`): `rig_remote_agents::RemoteAgentsPlugin` untuk pesan dan laporan turn antar sesi `rig` lewat link daemon lokal.
   - **`rig-workspaces`** (`version = "=0.48.0-rc.3"`): `rig_workspaces::WorkspacesPlugin` untuk perintah `/workspace` dan pane terminal pseudo-terminal yang menampilkan sesi `rig` lain di dalam TUI.
   - **`rig-voice`** (`git = "https://github.com/0xPlaygrounds/rig"`, `rev = "v0.48.0-rc.3"`, **nonaktif secara default**): `rig_voice::VoicePlugin` untuk kontrol suara lewat model live (OpenAI Realtime, Gemini Live, atau Grok Voice) melalui `/voice` dan `Ctrl+T`. Dinonaktifkan lewat `[plugins] disable = ["rig_voice::VoicePlugin"]` karena memakai `cpal`/`alsa-sys` (ALSA) sehingga `rig build` tidak memerlukan `pkg-config`/`libasound2-dev`. Untuk mengaktifkannya di Linux, pasang `pkg-config` dan `libasound2-dev`, lalu jalankan `rig plugin enable rig_voice::VoicePlugin` diikuti `rig build` (atau `/reload`).
@@ -167,6 +167,24 @@ cd ~/rig-config && git pull && ./install.sh
 ```
 
 `install.sh` aman dijalankan ulang. Ia membuat cadangan `settings.toml.before-install-<waktu>` dan `mcp.json.before-install-<waktu>` sebelum menimpa berkas lama, dan tidak menghapus skill atau plugin yang hanya ada di komputer tujuan (hapus manual dari `~/.rig` bila tidak dipakai lagi).
+
+### Verifikasi plugin `agent_orchestrator` (di mesin berspesifikasi memadai)
+
+Stage 1 (`Planner`) di `agent_orchestrator` dijalankan tanpa tool (`Vec::new()` di `spawn_planner` dan larangan pemanggilan tool di `PLANNER_ROLE`) agar menyusun rencana JSON langsung dari brief tugas dan tidak terkena `Planner failed: went past the limit of 6 model calls`. Inspeksi file dan verifikasi tetap ditangani oleh Worker dan Judge; `planner_turn_limit = 6` tetap disimpan sebagai batas pengaman.
+
+Di VPS berspesifikasi kecil (2 vCPU, 1.9 GiB RAM), `rig plugin check --build` sudah lulus, sedangkan `cargo test` dan `cargo clippy` ditunda karena `plugins/agent_orchestrator/Cargo.toml` tidak menyetel `[profile.dev.package."*"] opt-level = 3` (sehingga Cargo mengompilasi ulang dependensi besar seperti `rig-core` dengan `test-utils` dan `bevy_ecs` pada `opt-level = 0`).
+
+Untuk memverifikasi penuh di laptop setelah `git pull && ./install.sh` (atau jika tidak ingin menimpa `settings.toml` lokal, cukup `rsync -a --delete --exclude target --exclude .cargo rig-home/plugins/agent_orchestrator/ ~/.rig/plugins/agent_orchestrator/`):
+
+```bash
+cd ~/.rig/plugins/agent_orchestrator
+cargo test
+cargo test --no-default-features
+cargo clippy --all-targets -- -D warnings
+rig plugin check --build
+```
+
+Jika sesi `rig` sedang berjalan, jalankan `/reload` agar binary baru aktif.
 
 ## Isi repositori
 

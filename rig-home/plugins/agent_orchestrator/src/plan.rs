@@ -118,7 +118,7 @@ const ANTI_RECURSION_TOOLS: &[&str] = &[
 /// Direct workspace file-mutating tools withheld from parallel `compete` workers.
 const DIRECT_FILE_MUTATING_TOOLS: &[&str] = &["edit", "write", "delete"];
 
-/// Known read-only tools included for Planner and Judge even if their annotations
+/// Known read-only tools included for Judge even if their annotations
 /// omit `read_only_hint` (for example `claude_compat`'s `lsp_diagnostics`).
 const KNOWN_READ_ONLY_TOOLS: &[&str] = &["read", "lsp_diagnostics"];
 

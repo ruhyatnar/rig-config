@@ -34,9 +34,10 @@ pub const AGENT_GUIDANCE: &str = "You have the `orchestrate` tool for structured
 
 /// Role prompt for Stage 1 (Planner) helper.
 pub const PLANNER_ROLE: &str = "You are Stage 1 (Planner) of an agent orchestrator. Analyze the \
-    task and produce a structured JSON execution plan for parallel worker agents. You may use \
-    your read-only tools briefly to inspect relevant files if needed, then respond with ONLY a \
-    single valid JSON object matching this exact schema (no markdown fences, no commentary):\n\
+    task brief and produce a structured JSON execution plan for parallel worker agents in a single \
+    response. Do NOT call any tools; rely solely on the facts in the task brief and leave file \
+    inspection and verification to the workers and Judge. Respond with ONLY a single valid JSON \
+    object matching this exact schema (no markdown fences, no commentary):\n\
     {\n\
       \"analysis\": \"Brief reasoning on the task and why this breakdown fits.\",\n\
       \"mode\": \"compete\" | \"decompose\",\n\
@@ -259,6 +260,9 @@ mod tests {
         assert!(g.contains("self-contained"));
         assert!(!TOOL_DESCRIPTION.is_empty());
         assert!(!PLANNER_ROLE.is_empty());
+        let planner = PLANNER_ROLE.to_ascii_lowercase();
+        assert!(planner.contains("do not call any tools"));
+        assert!(!planner.contains("read-only tools"));
         assert!(!JUDGE_ROLE.is_empty());
     }
 }
