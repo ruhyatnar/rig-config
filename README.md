@@ -168,13 +168,13 @@ cd ~/rig-config && git pull && ./install.sh
 
 `install.sh` aman dijalankan ulang. Ia membuat cadangan `settings.toml.before-install-<waktu>` dan `mcp.json.before-install-<waktu>` sebelum menimpa berkas lama, dan tidak menghapus skill atau plugin yang hanya ada di komputer tujuan (hapus manual dari `~/.rig` bila tidak dipakai lagi).
 
-### Verifikasi plugin `agent_orchestrator` (di mesin berspesifikasi memadai)
+### Verifikasi plugin `agent_orchestrator`
 
 Stage 1 (`Planner`) di `agent_orchestrator` dijalankan tanpa tool (`Vec::new()` di `spawn_planner` dan larangan pemanggilan tool di `PLANNER_ROLE`) agar menyusun rencana JSON langsung dari brief tugas dan tidak terkena `Planner failed: went past the limit of 6 model calls`. Inspeksi file dan verifikasi tetap ditangani oleh Worker dan Judge; `planner_turn_limit = 6` tetap disimpan sebagai batas pengaman.
 
-Di VPS berspesifikasi kecil (2 vCPU, 1.9 GiB RAM), `rig plugin check --build` sudah lulus, sedangkan `cargo test` dan `cargo clippy` ditunda karena `plugins/agent_orchestrator/Cargo.toml` tidak menyetel `[profile.dev.package."*"] opt-level = 3` (sehingga Cargo mengompilasi ulang dependensi besar seperti `rig-core` dengan `test-utils` dan `bevy_ecs` pada `opt-level = 0`).
+Hasil pada commit `691974f`: `rig plugin check --build` lulus (52 plugin aktif, semua valid), `cargo test` dan `cargo test --no-default-features` masing-masing 34 tes lulus, serta `cargo clippy --all-targets -- -D warnings` bersih. Build dev mengompilasi ulang dependensi besar (`rig-core` dengan `test-utils`, `bevy_ecs`) pada `opt-level = 0`, sehingga mesin dengan RAM kecil (mis. 2 vCPU dan 1.9 GiB) bisa kehabisan memori. Pada mesin seperti itu, tambahkan `CARGO_BUILD_JOBS=1` sebelum perintah `cargo`.
 
-Untuk memverifikasi penuh di laptop setelah `git pull && ./install.sh` (atau jika tidak ingin menimpa `settings.toml` lokal, cukup `rsync -a --delete --exclude target --exclude .cargo rig-home/plugins/agent_orchestrator/ ~/.rig/plugins/agent_orchestrator/`):
+Untuk memverifikasi ulang setelah `git pull && ./install.sh` (atau jika tidak ingin menimpa `settings.toml` lokal, cukup `rsync -a --delete --exclude target --exclude .cargo rig-home/plugins/agent_orchestrator/ ~/.rig/plugins/agent_orchestrator/`):
 
 ```bash
 cd ~/.rig/plugins/agent_orchestrator

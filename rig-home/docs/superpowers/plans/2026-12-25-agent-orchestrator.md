@@ -1,5 +1,7 @@
 # Agent Orchestrator Plugin Implementation Plan
 
+> **Status (2026-12-29):** Diselesaikan dan diverifikasi pada commit `691974f`: `rig plugin check --build`, `cargo test`, `cargo test --no-default-features`, dan `cargo clippy` lulus. Catatan: path absolut di bawah (`/home/ruhyatnar/...`) adalah path mesin asal, dan checklist `- [ ]` di bawah tidak diperbarui. Bagian "not a git repository" pada Global Constraints sudah tidak berlaku; repo ini kini git.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build and register the `agent_orchestrator` Bevy plugin crate in `~/.rig/plugins/agent_orchestrator`, bringing `0xPlaygrounds/rig`'s 3-stage orchestration pattern (Planner → Parallel Workers → Judge) natively into `rig` v0.47.2 with automatic + prompt-triggered activation, automatic model/effort/tool inheritance, and zero conflicts with `claude_compat`.
