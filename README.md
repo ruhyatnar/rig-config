@@ -17,6 +17,7 @@ Repositori ini bersifat privat: `https://github.com/ruhyatnar/rig-config`.
 | `pkg-config` + header ALSA (Linux) | Opsional (bila `rig-voice` diaktifkan) | `rig-voice` nonaktif secara default. Dibutuhkan saat `rig build` hanya jika `rig_voice::VoicePlugin` diaktifkan karena memakai `cpal`/`alsa-sys` (mis. `pkg-config` dan `libasound2-dev` di Debian/Ubuntu). `install.sh` hanya memberi peringatan di Linux bila `rig-voice` aktif dan paket tersebut tidak ditemukan. |
 | PipeWire/PulseAudio (`pactl`) | Opsional (bila `rig-voice` diaktifkan) | Nonaktif secara default; hanya dipakai bila mengaktifkan `rig-voice` dan `echo_cancel`. |
 | GitHub CLI (`gh`) | Opsional | Memudahkan login dan clone repo privat tanpa menyiapkan token manual. |
+| Dependensi skill dokumen (`pdf`, `xlsx`, `docx`, `pptx`) | Opsional (diperlukan untuk skill dokumen) | Dipasang lewat `setup-office.sh`: paket Debian/Ubuntu (`poppler-utils`, `libreoffice-core-nogui`, `libreoffice-writer-nogui`, `libreoffice-calc-nogui`, `libreoffice-impress-nogui`, `pandoc`, `python3-venv`), Node.js (`node`/`npm`) untuk `docx` dan `pptxgenjs`, serta paket Python (`pypdf`, `pdfplumber`, `pdf2image`, `reportlab`, `pillow`, `openpyxl`, `python-pptx`, `python-docx`, `defusedxml`, `lxml`). Di macOS atau distro Linux non-apt, pasang alat sistem manual lalu jalankan `setup-office.sh` (lihat Troubleshooting). |
 
 Build pertama (`cargo install rig --version 0.48.0-rc.3` dan `rig build`) membutuhkan koneksi internet, waktu beberapa menit, serta ruang disk beberapa GB untuk cache kompilasi Rust di `target/`.
 
@@ -41,7 +42,15 @@ Build pertama (`cargo install rig --version 0.48.0-rc.3` dan `rig build`) membut
    ~/rig-config/install.sh
    ```
 
-   Skrip ini melakukan:
+   Untuk sekaligus menyiapkan dependensi runtime skill dokumen (`pdf`, `xlsx`, `docx`, `pptx`), gunakan:
+
+   ```bash
+   ~/rig-config/install.sh --with-office
+   ```
+
+   (Atau jalankan `~/rig-config/setup-office.sh` secara terpisah kapan saja; tambahkan `--skip-apt` untuk melewati `apt-get`, atau `--check` untuk memeriksa tanpa mengubah sistem.)
+
+   Skrip `install.sh` melakukan:
    - Memasang `rig` versi `0.48.0-rc.3` bila belum ada atau lebih lama dari `0.48.0-rc.3` (perbandingan versi mendukung tag prerelease SemVer seperti `-rc.3`). Jika `rig` yang terpasang sudah lebih baru, skrip tidak menurunkannya. Untuk memaksa versi tertentu (termasuk downgrade), jalankan `RIG_VERSION=0.48.0-rc.3 ~/rig-config/install.sh`.
    - Mencadangkan `settings.toml` dan `mcp.json` lama (bila sudah ada) menjadi `*.before-install-<waktu>`.
    - Menyalin `rig-home/settings.toml` (izin `600`), `skills/`, `plugins/`, dan `docs/` ke `~/.rig` (atau `$RIG_HOME`), mengecualikan `target/`, `.cargo/`, `.git/`, `__pycache__/`, dan `*.pyc`.
@@ -49,6 +58,17 @@ Build pertama (`cargo install rig --version 0.48.0-rc.3` dan `rig build`) membut
    - Membuat `<RIG_HOME>/plugins/<nama>/.cargo/config.toml` agar plugin tambahan berbagi direktori build `$RIG_HOME/target`.
    - Memasang `bin/agy-bridge` ke `~/.local/bin/agy-bridge`. Pembungkus ini dipakai `[bridge] antigravity` agar daftar model Antigravity tidak kosong karena `agy models` melewati batas 5 detik saat rig start: hasil `agy models` disimpan di cache `${XDG_CACHE_HOME:-$HOME/.cache}/agy-bridge/models.txt` (disegarkan di latar belakang bila lebih dari 1 hari), sedangkan perintah `agy` lain diteruskan apa adanya. Pastikan `~/.local/bin` ada di `PATH`.
    - Menjalankan `rig build`.
+   - Memeriksa kesiapan runtime skill dokumen via `setup-office.sh --check` (hanya memberi catatan bila belum lengkap). Jika `--with-office` atau `INSTALL_OFFICE=1` diberikan, `install.sh` langsung menjalankan `setup-office.sh`.
+
+   Yang dilakukan `setup-office.sh` (idempoten, menghormati `RIG_HOME`):
+   - Pada Debian/Ubuntu, memasang paket apt yang belum terpasang (`poppler-utils`, `libreoffice-core-nogui`, `libreoffice-writer-nogui`, `libreoffice-calc-nogui`, `libreoffice-impress-nogui`, `pandoc`, `python3-venv`) dengan `--no-install-recommends` bila ada akses root/`sudo` interaktif atau `sudo -n`; bila tidak, mencetak perintah `sudo apt-get` manual.
+   - Membuat `$RIG_HOME/venv-office` dan memasang 10 paket Python untuk skill dokumen (hanya paket yang belum bisa diimpor).
+   - Membuat `$RIG_HOME/node-office` dan memasang `docx` serta `pptxgenjs` (hanya yang belum terpasang).
+   - Membuat wrapper POSIX `sh` `~/.local/bin/python` yang meneruskan ke `$RIG_HOME/venv-office/bin/python` (memakai wrapper, bukan symlink, agar CPython tetap membaca `pyvenv.cfg` milik venv).
+   - Membuat symlink `~/.node_modules -> $RIG_HOME/node-office/node_modules` agar `require('docx')` dan `require('pptxgenjs')` bekerja dari direktori mana pun tanpa `NODE_PATH`.
+   - Tidak menimpa `~/.local/bin/python` atau `~/.node_modules` bila sudah ada dan mengarah ke tempat lain.
+
+   Catatan efek global: `~/.local/bin/python` dan `~/.node_modules` berlaku untuk seluruh shell pengguna saat ini. Untuk membatalkannya: `rm -f ~/.local/bin/python ~/.node_modules` (dan hapus `~/.rig/venv-office` serta `~/.rig/node-office` bila tidak diperlukan lagi). `mcp.json` memakai `python3`, jadi tidak terpengaruh oleh wrapper `python`.
 
 3. Jalankan `rig`, lalu login ke provider model dari dalam sesi:
 
@@ -80,6 +100,7 @@ Di terminal:
 ```bash
 rig --version
 rig plugin list
+~/rig-config/setup-office.sh --check   # jika memakai skill dokumen (pdf/xlsx/docx/pptx)
 ```
 
 Di dalam sesi `rig`:
@@ -141,7 +162,11 @@ Di dalam sesi `rig`:
   - `context7` (HTTP: `https://mcp.context7.com/mcp`)
   - `codegraph` (stdio via `npx -y @colbymchenry/codegraph serve --mcp --no-telemetry`)
   - `antislop-contrast` (stdio via `python3 <RIG_HOME>/skills/antislop/antislop-human/contrast-mcp.py`)
-- **Skill**: `antislop`, `explore`, `playwright-cli`, `ponytail` (termasuk `ponytail-task-to-pr`), `security-review`, `superpowers`, `test-runner`, `writing-rig-plugins`.
+- **Skill**:
+  - Umum/rekayasa: `antislop`, `explore`, `frontend-design`, `mcp-builder`, `playwright-cli`, `ponytail` (termasuk `ponytail-task-to-pr`), `security-review`, `superpowers` (7.1.0, 15 skill termasuk `dispatching-parallel-agents` dan `using-superpowers`), `test-runner`, `ui-ux-pro-max` (MIT, hanya folder skill utama; memakai Python stdlib tanpa paket tambahan), `writing-rig-plugins`.
+  - Dokumen (membutuhkan `setup-office.sh`): `docx`, `pdf`, `pptx`, `xlsx`.
+  - Dependensi opsional yang sengaja tidak dipasang oleh `setup-office.sh`: `pandas` dan `markitdown` (disebut `xlsx/SKILL.md` untuk data massal/baca cepat), `qpdf` (disebut `pdf/SKILL.md`), `tesseract-ocr` + `pytesseract` (OCR PDF hasil pindai), serta `rig-home/skills/mcp-builder/scripts/requirements.txt` (`anthropic`, `httpx2`, `mcp` — hanya untuk skrip evaluasi MCP memakai API Anthropic).
+  - Setelah menambah atau memperbarui skill, jalankan `/reload` di dalam sesi `rig` yang sedang berjalan agar daftar skill termuat ulang.
 
 ## Sinkronisasi antar komputer
 
@@ -190,7 +215,8 @@ Jika sesi `rig` sedang berjalan, jalankan `/reload` agar binary baru aktif.
 
 | Path | Isi |
 | --- | --- |
-| `install.sh` | Memasang `rig` (bila perlu), menyalin konfigurasi ke `$RIG_HOME`, membuat `mcp.json` dan `.cargo/config.toml`, lalu menjalankan `rig build`. |
+| `install.sh` | Memasang `rig` (bila perlu), menyalin konfigurasi ke `$RIG_HOME`, membuat `mcp.json` dan `.cargo/config.toml`, menjalankan `rig build`, lalu memeriksa (atau memasang dengan `--with-office` / `INSTALL_OFFICE=1`) dependensi skill dokumen. |
+| `setup-office.sh` | Memasang atau memeriksa (`--check`) dependensi runtime skill dokumen (`pdf`, `xlsx`, `docx`, `pptx`): paket apt (bisa dilewati dengan `--skip-apt`), `$RIG_HOME/venv-office`, `$RIG_HOME/node-office`, `~/.local/bin/python`, dan `~/.node_modules`. |
 | `export.sh` | Menyalin konfigurasi portabel dari `$RIG_HOME` kembali ke `rig-home/`. |
 | `bin/agy-bridge` | Pembungkus `agy` yang dipasang ke `~/.local/bin/agy-bridge` untuk `[bridge] antigravity`. |
 | `rig-home/settings.toml` | Model default, daftar plugin aktif dan nonaktif default, plugin tambahan, konfigurasi bridge, dan orchestrator. |
@@ -199,7 +225,7 @@ Jika sesi `rig` sedang berjalan, jalankan `/reload` agar binary baru aktif.
 | `rig-home/skills/` | Salinan skill lengkap tanpa symlink. |
 | `rig-home/docs/` | Catatan rencana dan spesifikasi plugin. |
 
-Tidak ikut di repositori: `__pycache__/`, `*.pyc`, `*.bak`, `.env`, serta isi runtime di `$RIG_HOME` seperti `target/`, `plugins/*/target/`, `$RIG_HOME/bin/`, `project/`, `sessions/`, `bridge/`, `link/`, `run/`, `data/`, `projects/`, `.superpowers/`, `.settings.toml.lock`, `build.log`, cadangan `*.before-install-*`, `mcp.json` lokal, dan kredensial login.
+Tidak ikut di repositori: `__pycache__/`, `*.pyc`, `*.bak`, `.env`, serta isi runtime di `$RIG_HOME` seperti `target/`, `plugins/*/target/`, `venv-office/`, `node-office/`, `$RIG_HOME/bin/`, `project/`, `sessions/`, `bridge/`, `link/`, `run/`, `data/`, `projects/`, `.superpowers/`, `.settings.toml.lock`, `build.log`, cadangan `*.before-install-*`, `mcp.json` lokal, dan kredensial login.
 
 ## Troubleshooting
 
@@ -208,4 +234,8 @@ Tidak ikut di repositori: `__pycache__/`, `*.pyc`, `*.bak`, `.env`, serta isi ru
 - **`rig` gagal start setelah perubahan plugin atau konfigurasi**: jalankan `rig --safe` untuk masuk tanpa plugin tambahan, periksa `settings.toml` atau pulihkan dari cadangan `*.before-install-<waktu>`, lalu jalankan `rig build`.
 - **Mengubah `mcp.json` lokal memunculkan peringatan `$HOME` saat `export.sh`**: ganti path absolut milik komputer itu dengan perintah di `PATH` (mis. `npx`) atau path di bawah `$RIG_HOME`.
 - **Daftar model Antigravity kosong atau usang**: pastikan `~/.local/bin` ada di `PATH` dan perintah `agy` terpasang (atau atur `AGY_REAL`). Untuk memaksa pembaruan daftar model, hapus `~/.cache/agy-bridge/models.txt` lalu jalankan ulang `rig`.
+- **Skill `pdf`, `xlsx`, `docx`, atau `pptx` gagal impor / `require` / konversi**: jalankan `~/rig-config/setup-office.sh --check` untuk melihat item yang kurang, lalu jalankan `~/rig-config/setup-office.sh`. Pastikan `~/.local/bin` berada di awal `PATH` agar perintah `python` mengarah ke wrapper `~/.local/bin/python`.
+- **`setup-office.sh` melaporkan konflik pada `~/.local/bin/python` atau `~/.node_modules`**: skrip sengaja tidak menimpa berkas atau symlink yang bukan buatannya. Pindahkan/hapus berkas lama bila aman, atau gunakan `NODE_PATH="$RIG_HOME/node-office/node_modules"` dan panggil `$RIG_HOME/venv-office/bin/python` langsung.
+- **Sistem non-Debian/Ubuntu (macOS atau distro Linux lain)**: pasang `poppler`, `pandoc`, dan `libreoffice` manual (mis. macOS: `brew install poppler pandoc libreoffice`), lalu jalankan `~/rig-config/setup-office.sh` untuk menyiapkan venv Python, paket Node, wrapper, dan symlink.
+- **Ingin menghapus efek global `setup-office.sh`**: jalankan `rm -f ~/.local/bin/python ~/.node_modules`, serta opsional `rm -rf ~/.rig/venv-office ~/.rig/node-office`.
 - **Ingin memperbarui versi default `rig` yang dipasang `install.sh`**: ubah `DEFAULT_RIG_VERSION` di `install.sh`, perbarui versi dependensi `rig-*` di `rig-home/plugins/*/Cargo.toml` serta `version` (`rig-remote-agents`, `rig-workspaces`) dan `rev` (`rig-voice`) di `rig-home/settings.toml`, uji dengan `rig build`, lalu commit dan push. Untuk memasang versi tertentu tanpa mengubah skrip, gunakan `RIG_VERSION=<versi> ~/rig-config/install.sh`.

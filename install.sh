@@ -4,6 +4,36 @@
 # Secara default tidak menurunkan versi rig yang lebih baru; set RIG_VERSION=x.y.z untuk mem-pin versi.
 set -euo pipefail
 
+INSTALL_OFFICE="${INSTALL_OFFICE:-0}"
+OFFICE_ARGS=()
+
+usage() {
+  cat <<'EOF'
+Cara pakai: install.sh [--with-office] [--skip-apt] [-h|--help]
+
+  --with-office  Ikut jalankan setup-office.sh untuk dependensi runtime skill dokumen (pdf/xlsx/docx/pptx).
+  --skip-apt     Lewati apt-get saat menjalankan setup-office.sh (hanya berlaku dengan --with-office).
+  -h, --help     Tampilkan bantuan ini.
+
+Variabel lingkungan: RIG_HOME (default ~/.rig), RIG_VERSION, INSTALL_OFFICE=1.
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --with-office) INSTALL_OFFICE=1 ;;
+    --skip-apt) OFFICE_ARGS+=(--skip-apt) ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Argumen tidak dikenal: $1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+if [ "$INSTALL_OFFICE" != "1" ] && [ "${#OFFICE_ARGS[@]}" -gt 0 ]; then
+  echo "--skip-apt hanya berlaku bersama --with-office atau INSTALL_OFFICE=1." >&2
+  exit 2
+fi
+
 DEFAULT_RIG_VERSION="0.48.0-rc.3"
 PINNED_RIG_VERSION="${RIG_VERSION:-}"
 TARGET_VERSION="${PINNED_RIG_VERSION:-$DEFAULT_RIG_VERSION}"
@@ -141,9 +171,26 @@ done
 echo "==> rig build (pertama kali bisa beberapa menit)"
 rig build
 
+office_status=0
+if [ "$INSTALL_OFFICE" = "1" ]; then
+  echo "==> Menyiapkan dependensi runtime skill dokumen"
+  if [ "${#OFFICE_ARGS[@]}" -gt 0 ]; then
+    "$REPO/setup-office.sh" "${OFFICE_ARGS[@]}" || office_status=$?
+  else
+    "$REPO/setup-office.sh" || office_status=$?
+  fi
+elif ! "$REPO/setup-office.sh" --check >/dev/null 2>&1; then
+  echo "Catatan: dependensi runtime skill dokumen (pdf/xlsx/docx/pptx) belum lengkap. Jalankan: $REPO/setup-office.sh (atau cek: $REPO/setup-office.sh --check)" >&2
+fi
+
 cat <<EOF
 
 Selesai. Langkah berikutnya:
   1. Jalankan: rig
   2. Login ke provider model dengan /login (kredensial tidak ikut di repo).
 EOF
+
+if [ "$office_status" -ne 0 ]; then
+  echo "Peringatan: instalasi rig selesai, tetapi setup-office.sh belum lengkap (lihat baris KURANG di atas)." >&2
+  exit "$office_status"
+fi
