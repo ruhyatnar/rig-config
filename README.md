@@ -42,23 +42,28 @@ Build pertama (`cargo install rig --version 0.48.0-rc.3` dan `rig build`) membut
    ~/rig-config/install.sh
    ```
 
-   Untuk sekaligus menyiapkan dependensi runtime skill dokumen (`pdf`, `xlsx`, `docx`, `pptx`), gunakan:
+   Di terminal (TTY), `install.sh` otomatis berjalan dalam **mode interaktif**: menanyakan lokasi `RIG_HOME`, pilihan versi `rig`, apakah menimpa `settings.toml`/`mcp.json` lama (cadangan dibuat otomatis), pemasangan dependensi skill dokumen (`setup-office.sh` dan `apt-get` bila paket apt kurang), apakah menjalankan `rig build`, lalu menampilkan ringkasan dan konfirmasi akhir sebelum mengubah berkas apa pun. Tekan Enter di tiap prompt untuk memakai default; tekan `Ctrl+C`/`Ctrl+D` untuk membatalkan.
+
+   Untuk pemakaian otomatis atau skrip/CI (atau non-TTY), `install.sh` berjalan non-interaktif dengan flag berikut:
 
    ```bash
-   ~/rig-config/install.sh --with-office
+   ~/rig-config/install.sh --yes                 # non-interaktif dengan nilai default
+   ~/rig-config/install.sh --with-office         # sekaligus jalankan setup-office.sh
+   ~/rig-config/install.sh --yes --with-office --skip-apt --no-build
+   ~/rig-config/install.sh --interactive         # paksa mode interaktif
    ```
 
    (Atau jalankan `~/rig-config/setup-office.sh` secara terpisah kapan saja; tambahkan `--skip-apt` untuk melewati `apt-get`, atau `--check` untuk memeriksa tanpa mengubah sistem.)
 
    Skrip `install.sh` melakukan:
-   - Memasang `rig` versi `0.48.0-rc.3` bila belum ada atau lebih lama dari `0.48.0-rc.3` (perbandingan versi mendukung tag prerelease SemVer seperti `-rc.3`). Jika `rig` yang terpasang sudah lebih baru, skrip tidak menurunkannya. Untuk memaksa versi tertentu (termasuk downgrade), jalankan `RIG_VERSION=0.48.0-rc.3 ~/rig-config/install.sh`.
-   - Mencadangkan `settings.toml` dan `mcp.json` lama (bila sudah ada) menjadi `*.before-install-<waktu>`.
-   - Menyalin `rig-home/settings.toml` (izin `600`), `skills/`, `plugins/`, dan `docs/` ke `~/.rig` (atau `$RIG_HOME`), mengecualikan `target/`, `.cargo/`, `.git/`, `__pycache__/`, dan `*.pyc`.
-   - Membuat `mcp.json` dari `rig-home/mcp.template.json` dengan mengganti `__RIG_HOME__` ke path sebenarnya.
+   - Memasang `rig` versi `0.48.0-rc.3` bila belum ada atau lebih lama dari `0.48.0-rc.3` (perbandingan versi mendukung tag prerelease SemVer seperti `-rc.3`). Jika `rig` yang terpasang sudah lebih baru, skrip tidak menurunkannya (di mode interaktif bisa memilih versi lain). Untuk memaksa versi tertentu lewat env (termasuk downgrade), jalankan `RIG_VERSION=0.48.0-rc.3 ~/rig-config/install.sh`.
+   - Mencadangkan `settings.toml` dan `mcp.json` lama (bila ada dan dipilih ditimpa) menjadi `*.before-install-<waktu>`.
+   - Menyalin `rig-home/settings.toml` (izin `600`, bila ditimpa atau belum ada), `skills/`, `plugins/`, dan `docs/` ke `~/.rig` (atau `$RIG_HOME`), mengecualikan `target/`, `.cargo/`, `.git/`, `__pycache__/`, dan `*.pyc`.
+   - Membuat `mcp.json` dari `rig-home/mcp.template.json` dengan mengganti `__RIG_HOME__` ke path sebenarnya (bila ditimpa atau belum ada).
    - Membuat `<RIG_HOME>/plugins/<nama>/.cargo/config.toml` agar plugin tambahan berbagi direktori build `$RIG_HOME/target`.
    - Memasang `bin/agy-bridge` ke `~/.local/bin/agy-bridge`. Pembungkus ini dipakai `[bridge] antigravity` agar daftar model Antigravity tidak kosong karena `agy models` melewati batas 5 detik saat rig start: hasil `agy models` disimpan di cache `${XDG_CACHE_HOME:-$HOME/.cache}/agy-bridge/models.txt` (disegarkan di latar belakang bila lebih dari 1 hari), sedangkan perintah `agy` lain diteruskan apa adanya. Pastikan `~/.local/bin` ada di `PATH`.
-   - Menjalankan `rig build`.
-   - Memeriksa kesiapan runtime skill dokumen via `setup-office.sh --check` (hanya memberi catatan bila belum lengkap). Jika `--with-office` atau `INSTALL_OFFICE=1` diberikan, `install.sh` langsung menjalankan `setup-office.sh`.
+   - Menjalankan `rig build` (kecuali dilewati lewat prompt interaktif atau `--no-build`).
+   - Memeriksa kesiapan runtime skill dokumen via `setup-office.sh --check` (hanya memberi catatan bila belum lengkap). Jika dipilih di mode interaktif, atau `--with-office` / `INSTALL_OFFICE=1` diberikan, `install.sh` langsung menjalankan `setup-office.sh`.
 
    Yang dilakukan `setup-office.sh` (idempoten, menghormati `RIG_HOME`):
    - Pada Debian/Ubuntu, memasang paket apt yang belum terpasang (`poppler-utils`, `libreoffice-core-nogui`, `libreoffice-writer-nogui`, `libreoffice-calc-nogui`, `libreoffice-impress-nogui`, `pandoc`, `python3-venv`) dengan `--no-install-recommends` bila ada akses root/`sudo` interaktif atau `sudo -n`; bila tidak, mencetak perintah `sudo apt-get` manual.
@@ -215,7 +220,7 @@ Jika sesi `rig` sedang berjalan, jalankan `/reload` agar binary baru aktif.
 
 | Path | Isi |
 | --- | --- |
-| `install.sh` | Memasang `rig` (bila perlu), menyalin konfigurasi ke `$RIG_HOME`, membuat `mcp.json` dan `.cargo/config.toml`, menjalankan `rig build`, lalu memeriksa (atau memasang dengan `--with-office` / `INSTALL_OFFICE=1`) dependensi skill dokumen. |
+| `install.sh` | Installer interaktif (otomatis di TTY; `-y`/`--yes` untuk non-interaktif): memasang `rig`, menyalin konfigurasi ke `$RIG_HOME`, membuat `mcp.json` dan `.cargo/config.toml`, menjalankan `rig build` (opsional `--no-build`), dan memeriksa atau memasang dependensi skill dokumen (`--with-office`, `--skip-apt`). |
 | `setup-office.sh` | Memasang atau memeriksa (`--check`) dependensi runtime skill dokumen (`pdf`, `xlsx`, `docx`, `pptx`): paket apt (bisa dilewati dengan `--skip-apt`), `$RIG_HOME/venv-office`, `$RIG_HOME/node-office`, `~/.local/bin/python`, dan `~/.node_modules`. |
 | `export.sh` | Menyalin konfigurasi portabel dari `$RIG_HOME` kembali ke `rig-home/`. |
 | `bin/agy-bridge` | Pembungkus `agy` yang dipasang ke `~/.local/bin/agy-bridge` untuk `[bridge] antigravity`. |
