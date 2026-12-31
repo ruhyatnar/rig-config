@@ -40,7 +40,13 @@ antigravity = "agy-bridge"
 default = "antigravity/gemini-4-hydrogen-low"
 effort = "default"
 
+# Profil untuk tugas besar dan kompleks: lebih banyak worker paralel dan batas giliran
+# yang lebih longgar. Nilai default kode: max_concurrency 3, max_workers 4, worker 20,
+# judge 8, max_worker_output_bytes 32768. Planner tidak punya tool, jadi 6 sudah cukup.
 [agent_orchestrator]
+max_concurrency = 4
+max_workers = 6
 planner_turn_limit = 6
-worker_turn_limit = 20
-judge_turn_limit = 8
+worker_turn_limit = 40
+judge_turn_limit = 16
+max_worker_output_bytes = 98304
