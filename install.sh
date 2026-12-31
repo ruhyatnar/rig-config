@@ -4,13 +4,17 @@
 # Otomatis masuk mode interaktif di terminal (kecuali -y/--yes). Secara default tidak menurunkan versi rig yang lebih baru; set RIG_VERSION=x.y.z untuk mem-pin versi.
 set -euo pipefail
 
+ORIG_ARGS=("$@")
 INTERACTIVE_MODE="auto"
+INSTALL_DEPS=0
+UPDATE_MODE=0
 INSTALL_OFFICE="${INSTALL_OFFICE:-0}"
 OFFICE_FLAG_SET=0
 if [ "${INSTALL_OFFICE:-0}" = "1" ]; then
   OFFICE_FLAG_SET=1
 fi
 SKIP_APT_FLAG_SET=0
+UPGRADE_OFFICE=0
 RUN_BUILD=1
 BUILD_FLAG_SET=0
 OVERWRITE_CONFIG=1
@@ -22,8 +26,10 @@ Cara pakai: install.sh [opsi]
 
   -i, --interactive  Paksa mode interaktif (tanya pilihan dan tampilkan ringkasan sebelum mengubah apa pun).
   -y, --yes          Paksa mode non-interaktif (pakai default/flag/env tanpa prompt).
+  --install-deps     Pasang otomatis dependensi wajib/opsional yang belum terpasang (rustup + paket sistem).
+  --update           Perbarui repo rig-config (git pull --ff-only), rig bila lebih lama, dan paket skill dokumen (--upgrade bila dijalankan).
   --with-office      Ikut jalankan setup-office.sh untuk dependensi runtime skill dokumen (pdf/xlsx/docx/pptx).
-  --skip-apt         Lewati apt-get saat menjalankan setup-office.sh (hanya berlaku dengan --with-office).
+  --skip-apt         Lewati paket sistem (apt-get/pacman) saat menjalankan setup-office.sh (hanya berlaku dengan --with-office).
   --no-build         Lewati langkah 'rig build'.
   -h, --help         Tampilkan bantuan ini.
 
@@ -40,6 +46,12 @@ while [ "$#" -gt 0 ]; do
     -y|--yes)
       [ "$INTERACTIVE_MODE" != "yes" ] || { echo "Tidak bisa menggabungkan --interactive dengan --yes." >&2; exit 2; }
       INTERACTIVE_MODE="no"
+      ;;
+    --install-deps)
+      INSTALL_DEPS=1
+      ;;
+    --update)
+      UPDATE_MODE=1
       ;;
     --with-office)
       INSTALL_OFFICE=1
@@ -213,19 +225,202 @@ plugin_disabled() {
   ' "$SRC/settings.toml"
 }
 
-need() { command -v "$1" >/dev/null || { echo "Butuh '$1': $2" >&2; exit 1; }; }
-need cargo "pasang Rust lewat https://rustup.rs"
-need rsync "pasang paket rsync (mis. sudo apt install rsync)"
-need git "pasang git (diperlukan untuk repo ini dan dependensi plugin git bila diaktifkan seperti rig-voice)"
-command -v npx >/dev/null || echo "Peringatan: npx (Node.js) tidak ada; MCP codegraph tidak akan jalan." >&2
-command -v python3 >/dev/null || echo "Peringatan: python3 tidak ada; MCP antislop-contrast tidak akan jalan." >&2
-if [ "$(uname -s)" = "Linux" ]; then
-  command -v sway >/dev/null || echo "Peringatan: sway tidak ada; plugin rig_hidden_desktop_wayland tidak akan jalan." >&2
-  if grep -q '"rig_voice::VoicePlugin"' "$SRC/settings.toml" && ! plugin_disabled "rig_voice::VoicePlugin"; then
-    if ! command -v pkg-config >/dev/null || ! pkg-config --exists alsa 2>/dev/null; then
-      echo "Peringatan: pkg-config atau header ALSA (mis. libasound2-dev) tidak ada; build rig-voice (cpal) bisa gagal." >&2
+in_list() {
+  local needle="$1" item
+  shift
+  for item in "$@"; do
+    [ "$item" = "$needle" ] && return 0
+  done
+  return 1
+}
+
+detect_pkg_mgr() {
+  if command -v apt-get >/dev/null && command -v dpkg-query >/dev/null; then
+    printf 'apt'
+  elif command -v pacman >/dev/null; then
+    printf 'pacman'
+  elif command -v dnf >/dev/null; then
+    printf 'dnf'
+  elif command -v brew >/dev/null; then
+    printf 'brew'
+  else
+    printf 'none'
+  fi
+}
+
+# Pemetaan tool ke nama paket per package manager (bisa lebih dari satu kata, dipisah spasi).
+pkg_for() {
+  local tool="$1"
+  case "$PKG_MGR:$tool" in
+    apt:rsync|pacman:rsync|dnf:rsync|brew:rsync) printf 'rsync' ;;
+    apt:git|pacman:git|dnf:git|brew:git) printf 'git' ;;
+    apt:curl|pacman:curl|dnf:curl|brew:curl) printf 'curl' ;;
+    apt:npx|pacman:npx|dnf:npx) printf 'nodejs npm' ;;
+    brew:npx) printf 'node' ;;
+    apt:python3) printf 'python3 python3-venv' ;;
+    pacman:python3) printf 'python' ;;
+    dnf:python3|brew:python3) printf 'python3' ;;
+    apt:sway|pacman:sway|dnf:sway) printf 'sway' ;;
+    apt:alsa) printf 'pkg-config libasound2-dev' ;;
+    pacman:alsa) printf 'pkgconf alsa-lib' ;;
+    dnf:alsa) printf 'pkgconfig alsa-lib-devel' ;;
+    *) printf '' ;;
+  esac
+}
+
+add_req_dep() {
+  local tool="$1" label="$2" pkgs p
+  REQ_LABELS+=("$label")
+  pkgs="$(pkg_for "$tool")"
+  for p in $pkgs; do
+    in_list "$p" ${REQ_PKGS[@]+"${REQ_PKGS[@]}"} || REQ_PKGS+=("$p")
+  done
+}
+
+add_opt_dep() {
+  local tool="$1" label="$2" pkgs p
+  OPT_LABELS+=("$label")
+  pkgs="$(pkg_for "$tool")"
+  for p in $pkgs; do
+    in_list "$p" ${OPT_PKGS[@]+"${OPT_PKGS[@]}"} || OPT_PKGS+=("$p")
+  done
+}
+
+# Kembalikan perintah manual atau jalankan instalasi paket sistem dengan sudo bila perlu.
+install_sys_pkgs() {
+  local fatal="$1"
+  shift
+  [ "$#" -gt 0 ] || return 0
+
+  local manual_cmd="" use_sudo=0
+  case "$PKG_MGR" in
+    apt) manual_cmd="sudo apt-get update && sudo apt-get install -y --no-install-recommends $*" ; use_sudo=1 ;;
+    pacman) manual_cmd="sudo pacman -S --needed $*" ; use_sudo=1 ;;
+    dnf) manual_cmd="sudo dnf install -y $*" ; use_sudo=1 ;;
+    brew) manual_cmd="brew install $*" ; use_sudo=0 ;;
+    *)
+      echo "Peringatan: package manager tidak dikenali; pasang manual: $*" >&2
+      return 1
+      ;;
+  esac
+
+  local prefix=()
+  if [ "$use_sudo" -eq 1 ] && [ "$(id -u)" -ne 0 ]; then
+    if command -v sudo >/dev/null && { [ -t 0 ] || sudo -n true >/dev/null 2>&1; }; then
+      prefix=(sudo)
+    else
+      echo "Peringatan: tidak bisa menjalankan sudo otomatis; jalankan manual: $manual_cmd" >&2
+      return 1
     fi
   fi
+
+  echo "==> Memasang paket sistem ($PKG_MGR): $*"
+  local rc=0
+  case "$PKG_MGR" in
+    apt)
+      ${prefix[@]+"${prefix[@]}"} apt-get update && ${prefix[@]+"${prefix[@]}"} apt-get install -y --no-install-recommends "$@" || rc=$?
+      ;;
+    pacman)
+      # Tanpa -Sy untuk menghindari partial upgrade di Arch Linux.
+      ${prefix[@]+"${prefix[@]}"} pacman -S --needed --noconfirm "$@" || rc=$?
+      ;;
+    dnf)
+      ${prefix[@]+"${prefix[@]}"} dnf install -y "$@" || rc=$?
+      ;;
+    brew)
+      brew install "$@" || rc=$?
+      ;;
+  esac
+
+  if [ "$rc" -ne 0 ]; then
+    if [ "$fatal" -eq 1 ]; then
+      echo "Gagal memasang paket wajib ($*). Coba manual: $manual_cmd" >&2
+    else
+      echo "Peringatan: gagal memasang paket opsional ($*). Coba manual: $manual_cmd" >&2
+    fi
+    return "$rc"
+  fi
+  return 0
+}
+
+maybe_update_repo() {
+  [ "${RIG_INSTALL_AFTER_PULL:-0}" != "1" ] || return 0
+  command -v git >/dev/null || return 0
+  git -C "$REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
+  git -C "$REPO" rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1 || return 0
+
+  if [ -n "$(git -C "$REPO" status --porcelain 2>/dev/null)" ]; then
+    if [ "$INTERACTIVE" -eq 1 ] || [ "$UPDATE_MODE" -eq 1 ]; then
+      echo "Catatan: working tree $REPO memiliki perubahan lokal; pembaruan repo (git pull) dilewati." >&2
+    fi
+    return 0
+  fi
+
+  local do_pull=0
+  if [ "$INTERACTIVE" -eq 1 ]; then
+    local def="N"
+    [ "$UPDATE_MODE" -eq 1 ] && def="Y"
+    if prompt_yes_no "Perbarui repositori rig-config sekarang (git pull --ff-only, sebelum ringkasan)?" "$def"; then
+      do_pull=1
+    fi
+  elif [ "$UPDATE_MODE" -eq 1 ]; then
+    do_pull=1
+  fi
+
+  [ "$do_pull" -eq 1 ] || return 0
+
+  local head_before head_after
+  head_before="$(git -C "$REPO" rev-parse HEAD)"
+  echo "==> Memperbarui repositori rig-config (git pull --ff-only)"
+  git -C "$REPO" pull --ff-only
+  head_after="$(git -C "$REPO" rev-parse HEAD)"
+  if [ "$head_before" != "$head_after" ]; then
+    echo "==> Repositori diperbarui; memuat ulang install.sh..."
+    exec env RIG_INSTALL_AFTER_PULL=1 "$REPO/install.sh" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}
+  fi
+  echo "OK: repositori rig-config sudah terbaru."
+}
+
+maybe_update_repo
+
+CARGO_PATH_NOTE=0
+if [ -x "$HOME/.cargo/bin/cargo" ] && ! command -v cargo >/dev/null; then
+  export PATH="$HOME/.cargo/bin:$PATH"
+  CARGO_PATH_NOTE=1
+fi
+
+PKG_MGR="$(detect_pkg_mgr)"
+MISSING_RUST=0
+REQ_LABELS=()
+REQ_PKGS=()
+OPT_LABELS=()
+OPT_PKGS=()
+DO_INSTALL_REQ_DEPS=0
+DO_INSTALL_OPT_DEPS=0
+
+if ! command -v cargo >/dev/null; then
+  MISSING_RUST=1
+  REQ_LABELS+=("cargo/Rust (via rustup)")
+  if ! command -v curl >/dev/null; then
+    add_req_dep curl "curl (untuk memasang rustup)"
+  fi
+fi
+command -v rsync >/dev/null || add_req_dep rsync "rsync (menyalin skills/plugins/docs)"
+command -v git >/dev/null || add_req_dep git "git (repo & dependensi plugin git)"
+
+command -v npx >/dev/null || add_opt_dep npx "npx/Node.js (MCP codegraph & skill dokumen)"
+command -v python3 >/dev/null || add_opt_dep python3 "python3 (MCP antislop-contrast & skill dokumen)"
+if [ "$(uname -s)" = "Linux" ]; then
+  command -v sway >/dev/null || add_opt_dep sway "sway (plugin rig_hidden_desktop_wayland)"
+  if grep -q '"rig_voice::VoicePlugin"' "$SRC/settings.toml" && ! plugin_disabled "rig_voice::VoicePlugin"; then
+    if ! command -v pkg-config >/dev/null || ! pkg-config --exists alsa 2>/dev/null; then
+      add_opt_dep alsa "pkg-config + header ALSA (build rig-voice)"
+    fi
+  fi
+fi
+
+if grep -q 'antigravity[[:space:]]*=[[:space:]]*"agy-bridge"' "$SRC/settings.toml" && ! command -v agy >/dev/null; then
+  echo "Catatan: CLI 'agy' tidak ditemukan di PATH; [bridge] antigravity (agy-bridge) membutuhkan 'agy' yang dipasang terpisah." >&2
 fi
 
 current="$(rig --version 2>/dev/null | awk '{print $2}' || true)"
@@ -260,6 +455,44 @@ if [ "$INTERACTIVE" -eq 1 ]; then
     echo "RIG_HOME harus berupa path absolut (mis. ~/.rig atau /path/kustom)." >&2
   done
 
+  if [ "${#REQ_LABELS[@]}" -gt 0 ]; then
+    echo "Dependensi wajib yang belum terpasang:"
+    for lbl in "${REQ_LABELS[@]}"; do
+      echo "  - $lbl"
+    done
+    can_auto_req=1
+    if [ "${#REQ_PKGS[@]}" -gt 0 ] && [ "$PKG_MGR" = "none" ]; then
+      can_auto_req=0
+    fi
+    if [ "$can_auto_req" -eq 1 ]; then
+      if prompt_yes_no "Pasang dependensi wajib yang hilang sekarang?" "Y"; then
+        DO_INSTALL_REQ_DEPS=1
+      else
+        echo "Dibatalkan: dependensi wajib belum terpenuhi. Tidak ada berkas yang diubah." >&2
+        exit 1
+      fi
+    else
+      echo "Package manager otomatis tidak terdeteksi. Pasang dependensi wajib di atas secara manual lalu jalankan ulang." >&2
+      exit 1
+    fi
+  fi
+
+  if [ "${#OPT_LABELS[@]}" -gt 0 ]; then
+    echo "Dependensi opsional yang belum terpasang:"
+    for lbl in "${OPT_LABELS[@]}"; do
+      echo "  - $lbl"
+    done
+    if [ "${#OPT_PKGS[@]}" -gt 0 ] && [ "$PKG_MGR" != "none" ]; then
+      def_opt="N"
+      [ "$INSTALL_DEPS" -eq 1 ] && def_opt="Y"
+      if prompt_yes_no "Pasang paket opsional (${OPT_PKGS[*]}) via $PKG_MGR?" "$def_opt"; then
+        DO_INSTALL_OPT_DEPS=1
+      fi
+    else
+      echo "Peringatan: package manager tidak dikenali atau paket tidak tersedia otomatis; lewati." >&2
+    fi
+  fi
+
   if [ -z "$PINNED_RIG_VERSION" ]; then
     if [ "$rig_action" = "install" ]; then
       TARGET_VERSION="$(prompt_semver "Versi rig yang akan dipasang" "$DEFAULT_RIG_VERSION")"
@@ -279,6 +512,15 @@ if [ "$INTERACTIVE" -eq 1 ]; then
           rig_action="pinned"
         fi
       fi
+    elif [ "$current" = "$DEFAULT_RIG_VERSION" ]; then
+      if prompt_yes_no "rig $current sudah versi default. Pasang ulang atau ganti versi?" "N"; then
+        TARGET_VERSION="$(prompt_semver "Versi rig yang akan dipasang" "$DEFAULT_RIG_VERSION")"
+        if [ "$TARGET_VERSION" = "$current" ]; then
+          rig_action="reinstall"
+        else
+          rig_action="pinned"
+        fi
+      fi
     fi
   fi
 
@@ -291,6 +533,17 @@ if [ "$INTERACTIVE" -eq 1 ]; then
   office_checked=1
   if office_check_out="$(RIG_HOME="$RIG_HOME" "$REPO/setup-office.sh" --check 2>&1)"; then
     office_ready=1
+    if [ "$UPDATE_MODE" -eq 1 ]; then
+      INSTALL_OFFICE=1
+      UPGRADE_OFFICE=1
+      in_list "--upgrade" ${OFFICE_ARGS[@]+"${OFFICE_ARGS[@]}"} || OFFICE_ARGS+=(--upgrade)
+    elif [ "$OFFICE_FLAG_SET" -eq 0 ]; then
+      if prompt_yes_no "Dependensi skill dokumen sudah lengkap. Perbarui paket Python & Node (--upgrade)?" "N"; then
+        INSTALL_OFFICE=1
+        UPGRADE_OFFICE=1
+        OFFICE_ARGS+=(--upgrade)
+      fi
+    fi
   else
     office_ready=0
     if [ "$OFFICE_FLAG_SET" -eq 0 ]; then
@@ -299,8 +552,12 @@ if [ "$INTERACTIVE" -eq 1 ]; then
         INSTALL_OFFICE=1
       fi
     fi
-    if [ "$INSTALL_OFFICE" = "1" ] && [ "$SKIP_APT_FLAG_SET" -eq 0 ] && printf '%s\n' "$office_check_out" | grep -q 'paket apt belum terpasang:'; then
-      if ! prompt_yes_no "Pasang paket sistem lewat apt-get (butuh sudo)?" "Y"; then
+    if [ "$INSTALL_OFFICE" = "1" ] && [ "$UPDATE_MODE" -eq 1 ]; then
+      UPGRADE_OFFICE=1
+      in_list "--upgrade" ${OFFICE_ARGS[@]+"${OFFICE_ARGS[@]}"} || OFFICE_ARGS+=(--upgrade)
+    fi
+    if [ "$INSTALL_OFFICE" = "1" ] && [ "$SKIP_APT_FLAG_SET" -eq 0 ] && grep -Eq 'paket (apt|pacman) belum terpasang:' <<< "$office_check_out"; then
+      if ! prompt_yes_no "Pasang paket sistem untuk skill dokumen (butuh sudo)?" "Y"; then
         OFFICE_ARGS+=(--skip-apt)
       fi
     fi
@@ -312,9 +569,27 @@ if [ "$INTERACTIVE" -eq 1 ]; then
     fi
   fi
 
+  req_parts=()
+  [ "$MISSING_RUST" -eq 1 ] && req_parts+=("rustup/cargo")
+  [ "${#REQ_PKGS[@]}" -gt 0 ] && req_parts+=("${REQ_PKGS[*]} via $PKG_MGR")
+  if [ "${#req_parts[@]}" -eq 0 ]; then
+    req_summary="lengkap"
+  else
+    req_summary="pasang ${req_parts[*]}"
+  fi
+
+  if [ "${#OPT_PKGS[@]}" -eq 0 ] && [ "${#OPT_LABELS[@]}" -eq 0 ]; then
+    opt_summary="lengkap"
+  elif [ "$DO_INSTALL_OPT_DEPS" -eq 1 ]; then
+    opt_summary="pasang ${OPT_PKGS[*]} via $PKG_MGR"
+  else
+    opt_summary="dilewati (${OPT_LABELS[*]})"
+  fi
+
   case "$rig_action" in
     install) rig_summary="pasang $TARGET_VERSION (belum ada)" ;;
     upgrade) rig_summary="perbarui $current -> $TARGET_VERSION" ;;
+    reinstall) rig_summary="pasang ulang $TARGET_VERSION" ;;
     pinned) rig_summary="pasang $TARGET_VERSION (pin; sekarang: ${current:-belum ada})" ;;
     unknown) rig_summary="dibiarkan ('$current' tidak dikenali)" ;;
     keep) rig_summary="pertahankan $current" ;;
@@ -328,7 +603,9 @@ if [ "$INTERACTIVE" -eq 1 ]; then
     cfg_summary="pertahankan settings.toml dan mcp.json yang sudah ada (buat yang belum ada)"
   fi
 
-  if [ "$office_ready" -eq 1 ]; then
+  if [ "$office_ready" -eq 1 ] && [ "$UPGRADE_OFFICE" -eq 1 ]; then
+    office_summary="perbarui paket Python & Node (setup-office.sh ${OFFICE_ARGS[*]})"
+  elif [ "$office_ready" -eq 1 ]; then
     office_summary="sudah lengkap"
   elif [ "$INSTALL_OFFICE" = "1" ]; then
     if [ "${#OFFICE_ARGS[@]}" -gt 0 ]; then
@@ -344,6 +621,8 @@ if [ "$INTERACTIVE" -eq 1 ]; then
 
 ==> Ringkasan instalasi
   RIG_HOME          : $RIG_HOME
+  Dependensi wajib  : $req_summary
+  Dependensi ops.   : $opt_summary
   Versi rig         : $rig_summary
   Konfigurasi       : $cfg_summary
   Skill/plugin/docs : salin ke $RIG_HOME & pasang ~/.local/bin/agy-bridge
@@ -355,11 +634,58 @@ EOF
     echo "Dibatalkan. Tidak ada berkas yang diubah."
     exit 0
   fi
+else
+  if [ "$INSTALL_DEPS" -eq 1 ]; then
+    DO_INSTALL_REQ_DEPS=1
+    [ "$PKG_MGR" != "none" ] && DO_INSTALL_OPT_DEPS=1
+  else
+    if [ "${#REQ_LABELS[@]}" -gt 0 ]; then
+      echo "Dependensi wajib belum terpasang:" >&2
+      for lbl in "${REQ_LABELS[@]}"; do
+        echo "  - $lbl" >&2
+      done
+      echo "Pasang manual atau jalankan ulang dengan --install-deps (atau mode interaktif)." >&2
+      exit 1
+    fi
+    for lbl in ${OPT_LABELS[@]+"${OPT_LABELS[@]}"}; do
+      echo "Peringatan: $lbl belum ada." >&2
+    done
+  fi
+  if [ "$UPDATE_MODE" -eq 1 ] && [ "$INSTALL_OFFICE" = "1" ]; then
+    UPGRADE_OFFICE=1
+    in_list "--upgrade" ${OFFICE_ARGS[@]+"${OFFICE_ARGS[@]}"} || OFFICE_ARGS+=(--upgrade)
+  fi
 fi
+
+if [ "$DO_INSTALL_REQ_DEPS" -eq 1 ] && [ "${#REQ_PKGS[@]}" -gt 0 ]; then
+  install_sys_pkgs 1 "${REQ_PKGS[@]}"
+fi
+if [ "$DO_INSTALL_OPT_DEPS" -eq 1 ] && [ "${#OPT_PKGS[@]}" -gt 0 ]; then
+  install_sys_pkgs 0 "${OPT_PKGS[@]}" || true
+fi
+if [ "$DO_INSTALL_REQ_DEPS" -eq 1 ] && [ "$MISSING_RUST" -eq 1 ]; then
+  if ! command -v curl >/dev/null; then
+    echo "Butuh 'curl' untuk memasang Rust lewat rustup." >&2
+    exit 1
+  fi
+  echo "==> Memasang Rust (cargo) lewat rustup"
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+  export PATH="$HOME/.cargo/bin:$PATH"
+  CARGO_PATH_NOTE=1
+fi
+
+need() { command -v "$1" >/dev/null || { echo "Butuh '$1': $2" >&2; exit 1; }; }
+need cargo "pasang Rust lewat https://rustup.rs"
+need rsync "pasang paket rsync (mis. sudo apt install rsync)"
+need git "pasang git (diperlukan untuk repo ini dan dependensi plugin git bila diaktifkan seperti rig-voice)"
 
 case "$rig_action" in
   pinned)
     echo "==> Memasang rig $TARGET_VERSION (pin; sekarang: ${current:-belum ada})"
+    install_rig
+    ;;
+  reinstall)
+    echo "==> Memasang ulang rig $TARGET_VERSION"
     install_rig
     ;;
   install)
@@ -428,7 +754,7 @@ else
 fi
 
 office_status=0
-if [ "$INSTALL_OFFICE" = "1" ] && [ "$office_ready" -eq 0 ]; then
+if [ "$INSTALL_OFFICE" = "1" ] && { [ "$office_ready" -eq 0 ] || [ "$UPGRADE_OFFICE" -eq 1 ]; }; then
   echo "==> Menyiapkan dependensi runtime skill dokumen"
   if [ "${#OFFICE_ARGS[@]}" -gt 0 ]; then
     "$REPO/setup-office.sh" "${OFFICE_ARGS[@]}" || office_status=$?
@@ -441,6 +767,10 @@ elif [ "$office_checked" -eq 0 ]; then
   fi
 elif [ "$office_ready" -eq 0 ]; then
   echo "Catatan: dependensi runtime skill dokumen (pdf/xlsx/docx/pptx) belum lengkap. Jalankan: $REPO/setup-office.sh (atau cek: $REPO/setup-office.sh --check)" >&2
+fi
+
+if [ "$CARGO_PATH_NOTE" -eq 1 ]; then
+  echo "Catatan: pastikan $HOME/.cargo/bin ada di PATH profil shell Anda agar 'cargo' dan 'rig' dapat dipanggil langsung." >&2
 fi
 
 cat <<EOF

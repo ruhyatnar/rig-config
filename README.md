@@ -8,16 +8,16 @@ Repositori ini bersifat privat: `https://github.com/ruhyatnar/rig-config`.
 
 | Alat | Kebutuhan | Keterangan |
 | --- | --- | --- |
-| Rust (`cargo`) | Wajib | Pasang lewat [rustup.rs](https://rustup.rs). Dicek oleh `install.sh`. |
-| `rsync` | Wajib | Mis. `sudo apt install rsync` (Debian/Ubuntu) atau bawaan macOS. Dicek oleh `install.sh`. |
-| `git` | Wajib | Dibutuhkan untuk mengambil/memperbarui repo ini serta mengambil dependensi plugin berbasis git bila diaktifkan (`rig-voice`). Dicek oleh `install.sh`. |
-| Node.js (`npx`) | Opsional (MCP `codegraph`) | Jika tidak ada, `install.sh` memberi peringatan dan server MCP `codegraph` tidak akan jalan. |
-| `python3` | Opsional (MCP `antislop-contrast`) | Jika tidak ada, `install.sh` memberi peringatan dan server MCP `antislop-contrast` tidak akan jalan. |
-| `sway` (Linux) | Opsional (`rig_hidden_desktop_wayland`) | Dibutuhkan untuk desktop Wayland headless terisolasi (`/desktop`); `firefox` juga dipakai jika membuka browser. `install.sh` memberi peringatan di Linux bila `sway` tidak ada. |
-| `pkg-config` + header ALSA (Linux) | Opsional (bila `rig-voice` diaktifkan) | `rig-voice` nonaktif secara default. Dibutuhkan saat `rig build` hanya jika `rig_voice::VoicePlugin` diaktifkan karena memakai `cpal`/`alsa-sys` (mis. `pkg-config` dan `libasound2-dev` di Debian/Ubuntu). `install.sh` hanya memberi peringatan di Linux bila `rig-voice` aktif dan paket tersebut tidak ditemukan. |
+| Rust (`cargo`) | Wajib | Pasang lewat [rustup.rs](https://rustup.rs). Dicek (dan dapat dipasang via `rustup` oleh `install.sh` interaktif atau `--install-deps`). |
+| `rsync` | Wajib | Mis. `sudo apt install rsync` (Debian/Ubuntu), `pacman -S rsync` (Arch), atau bawaan macOS. Dicek (dan dapat dipasang oleh `install.sh`). |
+| `git` | Wajib | Dibutuhkan untuk mengambil/memperbarui repo ini serta mengambil dependensi plugin berbasis git bila diaktifkan (`rig-voice`). Dicek (dan dapat dipasang oleh `install.sh`). |
+| Node.js (`npx`) | Opsional (MCP `codegraph`) | Jika tidak ada, `install.sh` menawarkan pemasangan (interaktif / `--install-deps`) atau memberi peringatan, dan server MCP `codegraph` tidak akan jalan. |
+| `python3` | Opsional (MCP `antislop-contrast`) | Jika tidak ada, `install.sh` menawarkan pemasangan (interaktif / `--install-deps`) atau memberi peringatan, dan server MCP `antislop-contrast` tidak akan jalan. |
+| `sway` (Linux) | Opsional (`rig_hidden_desktop_wayland`) | Dibutuhkan untuk desktop Wayland headless terisolasi (`/desktop`); `firefox` juga dipakai jika membuka browser. `install.sh` menawarkan pemasangan (interaktif / `--install-deps`) atau memberi peringatan di Linux bila `sway` tidak ada. |
+| `pkg-config` + header ALSA (Linux) | Opsional (bila `rig-voice` diaktifkan) | `rig-voice` nonaktif secara default. Dibutuhkan saat `rig build` hanya jika `rig_voice::VoicePlugin` diaktifkan karena memakai `cpal`/`alsa-sys` (mis. `pkg-config` dan `libasound2-dev` di Debian/Ubuntu, `pkgconf` dan `alsa-lib` di Arch). `install.sh` hanya memeriksa/menawarkan pemasangan di Linux bila `rig-voice` aktif. |
 | PipeWire/PulseAudio (`pactl`) | Opsional (bila `rig-voice` diaktifkan) | Nonaktif secara default; hanya dipakai bila mengaktifkan `rig-voice` dan `echo_cancel`. |
 | GitHub CLI (`gh`) | Opsional | Memudahkan login dan clone repo privat tanpa menyiapkan token manual. |
-| Dependensi skill dokumen (`pdf`, `xlsx`, `docx`, `pptx`) | Opsional (diperlukan untuk skill dokumen) | Dipasang lewat `setup-office.sh`: paket Debian/Ubuntu (`poppler-utils`, `libreoffice-core-nogui`, `libreoffice-writer-nogui`, `libreoffice-calc-nogui`, `libreoffice-impress-nogui`, `pandoc`, `python3-venv`), Node.js (`node`/`npm`) untuk `docx` dan `pptxgenjs`, serta paket Python (`pypdf`, `pdfplumber`, `pdf2image`, `reportlab`, `pillow`, `openpyxl`, `python-pptx`, `python-docx`, `defusedxml`, `lxml`). Di macOS atau distro Linux non-apt, pasang alat sistem manual lalu jalankan `setup-office.sh` (lihat Troubleshooting). |
+| Dependensi skill dokumen (`pdf`, `xlsx`, `docx`, `pptx`) | Opsional (diperlukan untuk skill dokumen) | Dipasang lewat `setup-office.sh`: paket Debian/Ubuntu (`poppler-utils`, `libreoffice-core-nogui`, `libreoffice-writer-nogui`, `libreoffice-calc-nogui`, `libreoffice-impress-nogui`, `pandoc`, `python3-venv`) atau Arch Linux (`poppler`, `libreoffice-fresh`, `pandoc-cli`, `python`), Node.js (`node`/`npm`) untuk `docx` dan `pptxgenjs`, serta paket Python (`pypdf`, `pdfplumber`, `pdf2image`, `reportlab`, `pillow`, `openpyxl`, `python-pptx`, `python-docx`, `defusedxml`, `lxml`). Di macOS atau distro Linux lain, pasang alat sistem manual lalu jalankan `setup-office.sh` (lihat Troubleshooting). |
 
 Build pertama (`cargo install rig --version 0.48.0-rc.3` dan `rig build`) membutuhkan koneksi internet, waktu beberapa menit, serta ruang disk beberapa GB untuk cache kompilasi Rust di `target/`.
 
@@ -42,33 +42,42 @@ Build pertama (`cargo install rig --version 0.48.0-rc.3` dan `rig build`) membut
    ~/rig-config/install.sh
    ```
 
-   Di terminal (TTY), `install.sh` otomatis berjalan dalam **mode interaktif**: menanyakan lokasi `RIG_HOME`, pilihan versi `rig`, apakah menimpa `settings.toml`/`mcp.json` lama (cadangan dibuat otomatis), pemasangan dependensi skill dokumen (`setup-office.sh` dan `apt-get` bila paket apt kurang), apakah menjalankan `rig build`, lalu menampilkan ringkasan dan konfirmasi akhir sebelum mengubah berkas apa pun. Tekan Enter di tiap prompt untuk memakai default; tekan `Ctrl+C`/`Ctrl+D` untuk membatalkan.
+   Di terminal (TTY), `install.sh` otomatis berjalan dalam **mode interaktif**:
+   - Menawarkan pembaruan repositori `rig-config` (`git pull --ff-only`, bila working tree bersih dan memiliki upstream); bila ada commit baru, `install.sh` otomatis dimuat ulang sebelum langkah berikutnya.
+   - Menanyakan lokasi `RIG_HOME`, menawarkan pemasangan dependensi wajib (`cargo`/Rust via `rustup`, `rsync`, `git`, plus `curl` bila diperlukan) dan dependensi opsional (`nodejs`/`npm`, `python3`, `sway`, serta `pkg-config`/header ALSA bila `rig-voice` aktif) melalui `apt-get`, `pacman`, `dnf`, atau `brew`.
+   - Menanyakan pilihan versi `rig` (pasang baru, perbarui ke default, pertahankan versi lebih baru, atau pasang ulang/ganti versi meski sudah sesuai default).
+   - Menanyakan apakah menimpa `settings.toml`/`mcp.json` lama (cadangan dibuat otomatis), pemasangan atau pembaruan (`--upgrade`) dependensi skill dokumen (`setup-office.sh` termasuk paket sistem `apt-get`/`pacman` bila kurang), serta apakah menjalankan `rig build`.
+   - Menampilkan ringkasan dan konfirmasi akhir sebelum memasang dependensi atau mengubah berkas konfigurasi apa pun (kecuali `git pull`, yang langsung dijalankan bila disetujui agar memakai skrip terbaru). Tekan Enter di tiap prompt untuk memakai default; tekan `Ctrl+C`/`Ctrl+D` untuk membatalkan.
 
    Untuk pemakaian otomatis atau skrip/CI (atau non-TTY), `install.sh` berjalan non-interaktif dengan flag berikut:
 
    ```bash
    ~/rig-config/install.sh --yes                 # non-interaktif dengan nilai default
+   ~/rig-config/install.sh --yes --install-deps  # sekaligus pasang dependensi yang kurang
+   ~/rig-config/install.sh --yes --update        # sekaligus git pull --ff-only & perbarui (tambah --with-office untuk --upgrade paket dokumen)
    ~/rig-config/install.sh --with-office         # sekaligus jalankan setup-office.sh
    ~/rig-config/install.sh --yes --with-office --skip-apt --no-build
    ~/rig-config/install.sh --interactive         # paksa mode interaktif
    ```
 
-   (Atau jalankan `~/rig-config/setup-office.sh` secara terpisah kapan saja; tambahkan `--skip-apt` untuk melewati `apt-get`, atau `--check` untuk memeriksa tanpa mengubah sistem.)
+   (Atau jalankan `~/rig-config/setup-office.sh` secara terpisah kapan saja; tambahkan `--upgrade` untuk memperbarui paket Python & Node, `--skip-apt` untuk melewati `apt-get`/`pacman`, atau `--check` untuk memeriksa tanpa mengubah sistem.)
 
    Skrip `install.sh` melakukan:
-   - Memasang `rig` versi `0.48.0-rc.3` bila belum ada atau lebih lama dari `0.48.0-rc.3` (perbandingan versi mendukung tag prerelease SemVer seperti `-rc.3`). Jika `rig` yang terpasang sudah lebih baru, skrip tidak menurunkannya (di mode interaktif bisa memilih versi lain). Untuk memaksa versi tertentu lewat env (termasuk downgrade), jalankan `RIG_VERSION=0.48.0-rc.3 ~/rig-config/install.sh`.
+   - (Opsional, bila dipilih di mode interaktif atau `--update`) Menjalankan `git pull --ff-only` saat working tree bersih dan memuat ulang `install.sh` bila ada commit baru.
+   - Memeriksa dan (bila disetujui di mode interaktif atau `--install-deps`) memasang dependensi wajib/opsional yang hilang via `apt-get` (`apt-get update && apt-get install`), `pacman -S --needed` (tanpa `-Sy` untuk menghindari partial upgrade di Arch), `dnf`, atau `brew`, serta Rust/`cargo` via `rustup`.
+   - Memasang `rig` versi `0.48.0-rc.3` bila belum ada atau lebih lama dari `0.48.0-rc.3` (perbandingan versi mendukung tag prerelease SemVer seperti `-rc.3`). Jika `rig` yang terpasang sudah lebih baru, skrip tidak menurunkannya (di mode interaktif bisa memilih versi lain atau memasang ulang). Untuk memaksa versi tertentu lewat env (termasuk downgrade), jalankan `RIG_VERSION=0.48.0-rc.3 ~/rig-config/install.sh`.
    - Mencadangkan `settings.toml` dan `mcp.json` lama (bila ada dan dipilih ditimpa) menjadi `*.before-install-<waktu>`.
    - Menyalin `rig-home/settings.toml` (izin `600`, bila ditimpa atau belum ada), `skills/`, `plugins/`, dan `docs/` ke `~/.rig` (atau `$RIG_HOME`), mengecualikan `target/`, `.cargo/`, `.git/`, `__pycache__/`, dan `*.pyc`.
    - Membuat `mcp.json` dari `rig-home/mcp.template.json` dengan mengganti `__RIG_HOME__` ke path sebenarnya (bila ditimpa atau belum ada).
    - Membuat `<RIG_HOME>/plugins/<nama>/.cargo/config.toml` agar plugin tambahan berbagi direktori build `$RIG_HOME/target`.
    - Memasang `bin/agy-bridge` ke `~/.local/bin/agy-bridge`. Pembungkus ini dipakai `[bridge] antigravity` agar daftar model Antigravity tidak kosong karena `agy models` melewati batas 5 detik saat rig start: hasil `agy models` disimpan di cache `${XDG_CACHE_HOME:-$HOME/.cache}/agy-bridge/models.txt` (disegarkan di latar belakang bila lebih dari 1 hari), sedangkan perintah `agy` lain diteruskan apa adanya. Pastikan `~/.local/bin` ada di `PATH`.
    - Menjalankan `rig build` (kecuali dilewati lewat prompt interaktif atau `--no-build`).
-   - Memeriksa kesiapan runtime skill dokumen via `setup-office.sh --check` (hanya memberi catatan bila belum lengkap). Jika dipilih di mode interaktif, atau `--with-office` / `INSTALL_OFFICE=1` diberikan, `install.sh` langsung menjalankan `setup-office.sh`.
+   - Memeriksa kesiapan runtime skill dokumen via `setup-office.sh --check` (hanya memberi catatan bila belum lengkap). Jika dipilih di mode interaktif, atau `--with-office` / `INSTALL_OFFICE=1` diberikan, `install.sh` langsung menjalankan `setup-office.sh` (dan meneruskan `--upgrade` bila dipilih atau `--update` aktif).
 
    Yang dilakukan `setup-office.sh` (idempoten, menghormati `RIG_HOME`):
-   - Pada Debian/Ubuntu, memasang paket apt yang belum terpasang (`poppler-utils`, `libreoffice-core-nogui`, `libreoffice-writer-nogui`, `libreoffice-calc-nogui`, `libreoffice-impress-nogui`, `pandoc`, `python3-venv`) dengan `--no-install-recommends` bila ada akses root/`sudo` interaktif atau `sudo -n`; bila tidak, mencetak perintah `sudo apt-get` manual.
-   - Membuat `$RIG_HOME/venv-office` dan memasang 10 paket Python untuk skill dokumen (hanya paket yang belum bisa diimpor).
-   - Membuat `$RIG_HOME/node-office` dan memasang `docx` serta `pptxgenjs` (hanya yang belum terpasang).
+   - Pada Debian/Ubuntu, memasang paket apt yang belum terpasang (`poppler-utils`, `libreoffice-core-nogui`, `libreoffice-writer-nogui`, `libreoffice-calc-nogui`, `libreoffice-impress-nogui`, `pandoc`, `python3-venv`) dengan `--no-install-recommends`; pada Arch Linux, memasang paket `pacman` yang kurang berdasarkan pemeriksaan biner (`poppler`, `libreoffice-fresh`, `pandoc-cli`, `python`) dengan `pacman -S --needed --noconfirm`. Keduanya memakai root/`sudo` interaktif atau `sudo -n`, dan mencetak perintah manual bila tidak tersedia.
+   - Membuat `$RIG_HOME/venv-office` dan memasang 10 paket Python untuk skill dokumen (hanya paket yang belum bisa diimpor, atau semuanya diperbarui bila `--upgrade` diberikan).
+   - Membuat `$RIG_HOME/node-office` dan memasang `docx` serta `pptxgenjs` (hanya yang belum terpasang, serta menjalankan `npm update` bila `--upgrade` diberikan).
    - Membuat wrapper POSIX `sh` `~/.local/bin/python` yang meneruskan ke `$RIG_HOME/venv-office/bin/python` (memakai wrapper, bukan symlink, agar CPython tetap membaca `pyvenv.cfg` milik venv).
    - Membuat symlink `~/.node_modules -> $RIG_HOME/node-office/node_modules` agar `require('docx')` dan `require('pptxgenjs')` bekerja dari direktori mana pun tanpa `NODE_PATH`.
    - Tidak menimpa `~/.local/bin/python` atau `~/.node_modules` bila sudah ada dan mengarah ke tempat lain.
@@ -193,6 +202,12 @@ Catatan `export.sh`:
 ### Mengambil pembaruan di komputer lain
 
 ```bash
+cd ~/rig-config && ./install.sh --update
+```
+
+Atau secara terpisah:
+
+```bash
 cd ~/rig-config && git pull && ./install.sh
 ```
 
@@ -220,8 +235,8 @@ Jika sesi `rig` sedang berjalan, jalankan `/reload` agar binary baru aktif.
 
 | Path | Isi |
 | --- | --- |
-| `install.sh` | Installer interaktif (otomatis di TTY; `-y`/`--yes` untuk non-interaktif): memasang `rig`, menyalin konfigurasi ke `$RIG_HOME`, membuat `mcp.json` dan `.cargo/config.toml`, menjalankan `rig build` (opsional `--no-build`), dan memeriksa atau memasang dependensi skill dokumen (`--with-office`, `--skip-apt`). |
-| `setup-office.sh` | Memasang atau memeriksa (`--check`) dependensi runtime skill dokumen (`pdf`, `xlsx`, `docx`, `pptx`): paket apt (bisa dilewati dengan `--skip-apt`), `$RIG_HOME/venv-office`, `$RIG_HOME/node-office`, `~/.local/bin/python`, dan `~/.node_modules`. |
+| `install.sh` | Installer interaktif (otomatis di TTY; `-y`/`--yes` untuk non-interaktif): opsi update repo (`git pull --ff-only`, `--update`), pemasangan dependensi wajib/opsional (`rustup`, `apt-get`/`pacman`/`dnf`/`brew`, `--install-deps`), pasang/perbarui/pasang ulang `rig`, menyalin konfigurasi ke `$RIG_HOME`, membuat `mcp.json` dan `.cargo/config.toml`, menjalankan `rig build` (`--no-build`), serta memeriksa/memasang/memperbarui dependensi skill dokumen (`--with-office`, `--skip-apt`). |
+| `setup-office.sh` | Memasang, memperbarui (`--upgrade`), atau memeriksa (`--check`) dependensi runtime skill dokumen (`pdf`, `xlsx`, `docx`, `pptx`): paket sistem `apt-get`/`pacman` (bisa dilewati dengan `--skip-apt`), `$RIG_HOME/venv-office`, `$RIG_HOME/node-office`, `~/.local/bin/python`, dan `~/.node_modules`. |
 | `export.sh` | Menyalin konfigurasi portabel dari `$RIG_HOME` kembali ke `rig-home/`. |
 | `bin/agy-bridge` | Pembungkus `agy` yang dipasang ke `~/.local/bin/agy-bridge` untuk `[bridge] antigravity`. |
 | `rig-home/settings.toml` | Model default, daftar plugin aktif dan nonaktif default, plugin tambahan, konfigurasi bridge, dan orchestrator. |
@@ -241,6 +256,6 @@ Tidak ikut di repositori: `__pycache__/`, `*.pyc`, `*.bak`, `.env`, serta isi ru
 - **Daftar model Antigravity kosong atau usang**: pastikan `~/.local/bin` ada di `PATH` dan perintah `agy` terpasang (atau atur `AGY_REAL`). Untuk memaksa pembaruan daftar model, hapus `~/.cache/agy-bridge/models.txt` lalu jalankan ulang `rig`.
 - **Skill `pdf`, `xlsx`, `docx`, atau `pptx` gagal impor / `require` / konversi**: jalankan `~/rig-config/setup-office.sh --check` untuk melihat item yang kurang, lalu jalankan `~/rig-config/setup-office.sh`. Pastikan `~/.local/bin` berada di awal `PATH` agar perintah `python` mengarah ke wrapper `~/.local/bin/python`.
 - **`setup-office.sh` melaporkan konflik pada `~/.local/bin/python` atau `~/.node_modules`**: skrip sengaja tidak menimpa berkas atau symlink yang bukan buatannya. Pindahkan/hapus berkas lama bila aman, atau gunakan `NODE_PATH="$RIG_HOME/node-office/node_modules"` dan panggil `$RIG_HOME/venv-office/bin/python` langsung.
-- **Sistem non-Debian/Ubuntu (macOS atau distro Linux lain)**: pasang `poppler`, `pandoc`, dan `libreoffice` manual (mis. macOS: `brew install poppler pandoc libreoffice`), lalu jalankan `~/rig-config/setup-office.sh` untuk menyiapkan venv Python, paket Node, wrapper, dan symlink.
+- **Sistem non-Debian/Ubuntu/Arch (macOS atau distro Linux lain)**: pasang `poppler`, `pandoc`, dan `libreoffice` manual (mis. macOS: `brew install poppler pandoc libreoffice`), lalu jalankan `~/rig-config/setup-office.sh` untuk menyiapkan venv Python, paket Node, wrapper, dan symlink. (Di Debian/Ubuntu dan Arch Linux, `setup-office.sh` dapat memasang paket sistem otomatis via `apt-get` atau `pacman`.)
 - **Ingin menghapus efek global `setup-office.sh`**: jalankan `rm -f ~/.local/bin/python ~/.node_modules`, serta opsional `rm -rf ~/.rig/venv-office ~/.rig/node-office`.
 - **Ingin memperbarui versi default `rig` yang dipasang `install.sh`**: ubah `DEFAULT_RIG_VERSION` di `install.sh`, perbarui versi dependensi `rig-*` di `rig-home/plugins/*/Cargo.toml` serta `version` (`rig-remote-agents`, `rig-workspaces`) dan `rev` (`rig-voice`) di `rig-home/settings.toml`, uji dengan `rig build`, lalu commit dan push. Untuk memasang versi tertentu tanpa mengubah skrip, gunakan `RIG_VERSION=<versi> ~/rig-config/install.sh`.

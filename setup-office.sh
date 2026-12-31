@@ -52,14 +52,16 @@ NODE_PACKAGES=(
 
 CHECK_ONLY=0
 SKIP_APT=0
+UPGRADE=0
 ERRORS=0
 
 usage() {
   cat <<'EOF'
-Cara pakai: setup-office.sh [--check] [--skip-apt] [-h|--help]
+Cara pakai: setup-office.sh [--check] [--skip-apt] [--upgrade] [-h|--help]
 
   --check     Periksa saja tanpa mengubah sistem atau mengakses jaringan.
-  --skip-apt  Lewati pemasangan paket sistem lewat apt-get.
+  --skip-apt  Lewati pemasangan paket sistem lewat apt-get/pacman.
+  --upgrade   Perbarui paket Python (pip --upgrade) dan paket Node (npm update) yang terkelola.
   -h, --help  Tampilkan bantuan ini.
 
 Lokasi yang dipakai (hormati env RIG_HOME, default ~/.rig):
@@ -74,11 +76,17 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --check) CHECK_ONLY=1 ;;
     --skip-apt) SKIP_APT=1 ;;
+    --upgrade) UPGRADE=1 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Argumen tidak dikenal: $1" >&2; usage >&2; exit 2 ;;
   esac
   shift
 done
+
+if [ "$CHECK_ONLY" -eq 1 ] && [ "$UPGRADE" -eq 1 ]; then
+  echo "Tidak bisa menggabungkan --check dengan --upgrade." >&2
+  exit 2
+fi
 
 note_err() {
   echo "KURANG: $1" >&2
@@ -156,6 +164,39 @@ setup_system_packages() {
     if ! "${apt_cmd[@]}" update || ! "${apt_cmd[@]}" install -y --no-install-recommends "${missing[@]}"; then
       note_err "gagal memasang paket apt: ${missing[*]}"
     fi
+  elif command -v pacman >/dev/null; then
+    local missing=()
+    command -v pdftoppm >/dev/null || missing+=("poppler")
+    command -v soffice >/dev/null || missing+=("libreoffice-fresh")
+    command -v pandoc >/dev/null || missing+=("pandoc-cli")
+    if ! command -v python3 >/dev/null || ! python3 -c 'import ensurepip' >/dev/null 2>&1; then
+      missing+=("python")
+    fi
+    if [ "${#missing[@]}" -eq 0 ]; then
+      echo "OK: alat sistem (pdftoppm, soffice, pandoc, python3 venv)"
+      return
+    fi
+    if [ "$CHECK_ONLY" -eq 1 ]; then
+      note_err "paket pacman belum terpasang: ${missing[*]}"
+      return
+    fi
+    if [ "$SKIP_APT" -eq 1 ]; then
+      note_err "paket pacman dilewati (--skip-apt): sudo pacman -S --needed ${missing[*]}"
+      return
+    fi
+    local pac_cmd=(pacman)
+    if [ "$(id -u)" -ne 0 ]; then
+      if command -v sudo >/dev/null && { [ -t 0 ] || sudo -n true >/dev/null 2>&1; }; then
+        pac_cmd=(sudo pacman)
+      else
+        note_err "tidak bisa menjalankan sudo pacman otomatis; jalankan manual: sudo pacman -S --needed ${missing[*]}"
+        return
+      fi
+    fi
+    echo "==> Memasang paket pacman: ${missing[*]}"
+    if ! "${pac_cmd[@]}" -S --needed --noconfirm "${missing[@]}"; then
+      note_err "gagal memasang paket pacman: ${missing[*]}"
+    fi
   else
     check_non_apt_system
   fi
@@ -219,7 +260,10 @@ setup_python() {
   while IFS= read -r line; do
     [ -n "$line" ] && missing+=("$line")
   done < <(missing_py_packages "$venv_py")
-  if [ "${#missing[@]}" -gt 0 ]; then
+  if [ "$UPGRADE" -eq 1 ]; then
+    echo "==> Memasang/memperbarui paket Python ke $VENV_DIR: ${PY_PACKAGES[*]}"
+    "$venv_py" -m pip install --upgrade "${PY_PACKAGES[@]}"
+  elif [ "${#missing[@]}" -gt 0 ]; then
     echo "==> Memasang paket Python ke $VENV_DIR: ${missing[*]}"
     "$venv_py" -m pip install "${missing[@]}"
   else
@@ -317,7 +361,13 @@ setup_node() {
     fi
     echo "==> Memasang paket Node ke $NODE_DIR: ${missing[*]}"
     (cd "$NODE_DIR" && npm install --no-audit --no-fund "${missing[@]}")
-  else
+  fi
+  if [ "$UPGRADE" -eq 1 ]; then
+    if [ -f "$NODE_DIR/package.json" ]; then
+      echo "==> Memperbarui paket Node di $NODE_DIR: ${NODE_PACKAGES[*]}"
+      (cd "$NODE_DIR" && npm update --no-audit --no-fund "${NODE_PACKAGES[@]}")
+    fi
+  elif [ "${#missing[@]}" -eq 0 ]; then
     echo "OK: paket Node di $NODE_DIR (${NODE_PACKAGES[*]})"
   fi
 
