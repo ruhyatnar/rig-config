@@ -6,6 +6,7 @@ set -euo pipefail
 
 ORIG_ARGS=("$@")
 INTERACTIVE_MODE="auto"
+PROFILE_MODE="auto"
 INSTALL_DEPS=0
 UPDATE_MODE=0
 INSTALL_OFFICE="${INSTALL_OFFICE:-0}"
@@ -26,15 +27,26 @@ Cara pakai: install.sh [opsi]
 
   -i, --interactive  Paksa mode interaktif (tanya pilihan dan tampilkan ringkasan sebelum mengubah apa pun).
   -y, --yes          Paksa mode non-interaktif (pakai default/flag/env tanpa prompt).
+  --profile <mode>   Profil sistem: auto (deteksi otomatis), headless, atau desktop.
   --install-deps     Pasang otomatis dependensi wajib/opsional yang belum terpasang (rustup + paket sistem).
   --update           Perbarui repo rig-config (git pull --ff-only), rig bila lebih lama, dan paket skill dokumen (--upgrade bila dijalankan).
   --with-office      Ikut jalankan setup-office.sh untuk dependensi runtime skill dokumen (pdf/xlsx/docx/pptx).
-  --skip-apt         Lewati paket sistem (apt-get/pacman) saat menjalankan setup-office.sh (hanya berlaku dengan --with-office).
+  --skip-apt         Lewati paket sistem (apt-get/pacman/dnf) saat menjalankan setup-office.sh (hanya berlaku dengan --with-office).
   --no-build         Lewati langkah 'rig build'.
   -h, --help         Tampilkan bantuan ini.
 
 Variabel lingkungan: RIG_HOME (default ~/.rig), RIG_VERSION, INSTALL_OFFICE=1.
 EOF
+}
+
+validate_profile_mode() {
+  case "$1" in
+    auto|headless|desktop) ;;
+    *)
+      echo "Nilai --profile tidak valid: '$1' (gunakan: auto, headless, atau desktop)." >&2
+      exit 2
+      ;;
+  esac
 }
 
 while [ "$#" -gt 0 ]; do
@@ -46,6 +58,17 @@ while [ "$#" -gt 0 ]; do
     -y|--yes)
       [ "$INTERACTIVE_MODE" != "yes" ] || { echo "Tidak bisa menggabungkan --interactive dengan --yes." >&2; exit 2; }
       INTERACTIVE_MODE="no"
+      ;;
+    --profile)
+      [ "$#" -ge 2 ] || { echo "Opsi --profile membutuhkan nilai (auto, headless, atau desktop)." >&2; exit 2; }
+      shift
+      validate_profile_mode "$1"
+      PROFILE_MODE="$1"
+      ;;
+    --profile=*)
+      val="${1#--profile=}"
+      validate_profile_mode "$val"
+      PROFILE_MODE="$val"
       ;;
     --install-deps)
       INSTALL_DEPS=1
@@ -199,6 +222,26 @@ prompt_semver() {
   done
 }
 
+prompt_profile() {
+  local default="$1" ans
+  while true; do
+    ans="$(prompt_line "Profil sistem [desktop/headless] [$default]: " "$default")"
+    case "$ans" in
+      desktop|DESKTOP|Desktop|d|D)
+        printf 'desktop'
+        return
+        ;;
+      headless|HEADLESS|Headless|h|H)
+        printf 'headless'
+        return
+        ;;
+      *)
+        echo "Jawab 'desktop' atau 'headless'." >&2
+        ;;
+    esac
+  done
+}
+
 install_rig() {
   if [ -n "$current" ]; then
     cargo install --force rig --version "$TARGET_VERSION"
@@ -207,22 +250,244 @@ install_rig() {
   fi
 }
 
-plugin_disabled() {
-  awk -v target="\"$1\"" '
+toml_plugin_in_list() {
+  local file="$1" key="$2" target="$3"
+  [ -f "$file" ] || return 1
+  awk -v key="$key" -v target="\"$target\"" '
     /^\[plugins\][[:space:]]*($|#)/ { in_plugins = 1; next }
-    /^\[/ { in_plugins = 0; in_disable = 0; next }
+    /^\[/ { in_plugins = 0; in_arr = 0; next }
     !in_plugins { next }
     {
       line = $0
       sub(/#.*/, "", line)
-      if (!in_disable && line ~ /^[[:space:]]*disable[[:space:]]*=/) in_disable = 1
-      if (in_disable) {
+      if (!in_arr && line ~ ("^[[:space:]]*" key "[[:space:]]*=")) in_arr = 1
+      if (in_arr) {
         if (index(line, target) > 0) { found = 1; exit 0 }
-        if (line ~ /\]/) in_disable = 0
+        if (line ~ /\]/) in_arr = 0
       }
     }
     END { exit (found ? 0 : 1) }
-  ' "$SRC/settings.toml"
+  ' "$file"
+}
+
+plugin_branch_parts() {
+  local p="$1" krate area rest
+  krate="${p%%::*}"
+  krate="${krate//_/-}"
+  rest="${p#*::}"
+  if [ "$rest" != "$p" ] && [[ "$rest" == *::* ]]; then
+    area="${rest%%::*}"
+    printf '%s\n%s/%s\n' "$krate" "$krate" "$area"
+  else
+    printf '%s\n' "$krate"
+  fi
+}
+
+toml_plugin_in_off() {
+  local file="$1" target="$2" branch
+  while IFS= read -r branch; do
+    [ -n "$branch" ] || continue
+    if toml_plugin_in_list "$file" off "$branch"; then
+      return 0
+    fi
+  done < <(plugin_branch_parts "$target")
+  return 1
+}
+
+toml_extra_plugin_defined() {
+  local file="$1" target="$2"
+  [ -f "$file" ] || return 1
+  awk -v target="\"$target\"" '
+    /^\[\[plugins\.extra\]\][[:space:]]*($|#)/ { in_extra = 1; next }
+    /^\[/ { in_extra = 0; next }
+    in_extra {
+      line = $0
+      sub(/#.*/, "", line)
+      if (line ~ /^[[:space:]]*plugin[[:space:]]*=/ && index(line, target) > 0) {
+        found = 1; exit 0
+      }
+    }
+    END { exit (found ? 0 : 1) }
+  ' "$file"
+}
+
+plugin_disabled() {
+  toml_plugin_in_list "$1" disable "$2" || toml_plugin_in_off "$1" "$2"
+}
+
+plugin_enabled() {
+  if plugin_disabled "$1" "$2"; then
+    return 1
+  fi
+  toml_plugin_in_list "$1" enable "$2" || toml_extra_plugin_defined "$1" "$2"
+}
+
+# Ubah array [plugins].enable (tambah/hapus) dan [plugins].disable (hapus yang diaktifkan, tambah yang dinonaktifkan eksplisit).
+# Mendukung array satu baris maupun multi-baris sambil mempertahankan bagian/komentar lain.
+update_plugins_toml() {
+  local src_file="$1" dst_file="$2" add_csv="$3" rm_csv="$4" disable_csv="${5:-}"
+  awk -v add_csv="$add_csv" -v rm_csv="$rm_csv" -v disable_csv="$disable_csv" '
+    function format_arr(arr, n,    i, s) {
+      s = "["
+      for (i = 1; i <= n; i++) {
+        if (i > 1) s = s ", "
+        s = s "\"" arr[i] "\""
+      }
+      return s "]"
+    }
+    function extract_items(text, out,    n, pos, rest, item) {
+      n = 0
+      rest = text
+      while (match(rest, /"[^"]*"/)) {
+        item = substr(rest, RSTART + 1, RLENGTH - 2)
+        out[++n] = item
+        rest = substr(rest, RSTART + RLENGTH)
+      }
+      return n
+    }
+    function emit_enable(buf,    n_cur, cur, n_out, out, i, seen) {
+      delete seen
+      n_cur = extract_items(buf, cur)
+      n_out = 0
+      for (i = 1; i <= n_cur; i++) {
+        if (!(cur[i] in rm_map) && !(cur[i] in dis_map) && !(cur[i] in seen)) {
+          out[++n_out] = cur[i]
+          seen[cur[i]] = 1
+        }
+      }
+      for (i = 1; i <= n_add; i++) {
+        if (!(add_list[i] in seen)) {
+          out[++n_out] = add_list[i]
+          seen[add_list[i]] = 1
+        }
+      }
+      print "enable = " format_arr(out, n_out)
+    }
+    function emit_disable(buf,    n_cur, cur, n_out, out, i, seen) {
+      delete seen
+      n_cur = extract_items(buf, cur)
+      n_out = 0
+      for (i = 1; i <= n_cur; i++) {
+        if (!(cur[i] in add_map) && !(cur[i] in seen)) {
+          out[++n_out] = cur[i]
+          seen[cur[i]] = 1
+        }
+      }
+      for (i = 1; i <= n_dis; i++) {
+        if (!(dis_list[i] in seen)) {
+          out[++n_out] = dis_list[i]
+          seen[dis_list[i]] = 1
+        }
+      }
+      print "disable = " format_arr(out, n_out)
+    }
+    BEGIN {
+      n_add = 0
+      if (add_csv != "") {
+        tmp_n = split(add_csv, tmp, ",")
+        for (i = 1; i <= tmp_n; i++) {
+          if (tmp[i] != "" && !(tmp[i] in add_map)) {
+            add_list[++n_add] = tmp[i]
+            add_map[tmp[i]] = 1
+          }
+        }
+      }
+      if (rm_csv != "") {
+        tmp_n = split(rm_csv, tmp, ",")
+        for (i = 1; i <= tmp_n; i++) {
+          if (tmp[i] != "") rm_map[tmp[i]] = 1
+        }
+      }
+      n_dis = 0
+      if (disable_csv != "") {
+        tmp_n = split(disable_csv, tmp, ",")
+        for (i = 1; i <= tmp_n; i++) {
+          if (tmp[i] != "" && !(tmp[i] in dis_map)) {
+            dis_list[++n_dis] = tmp[i]
+            dis_map[tmp[i]] = 1
+          }
+        }
+      }
+    }
+    {
+      if (in_arr != "") {
+        clean = $0
+        sub(/#.*/, "", clean)
+        arr_buf = arr_buf " " clean
+        if (clean ~ /\]/) {
+          if (in_arr == "enable") {
+            emit_enable(arr_buf)
+            saw_enable = 1
+          } else {
+            emit_disable(arr_buf)
+            saw_disable = 1
+          }
+          in_arr = ""
+          arr_buf = ""
+        }
+        next
+      }
+      if ($0 ~ /^\[plugins\][[:space:]]*($|#)/) {
+        in_plugins = 1
+        saw_plugins = 1
+        print
+        next
+      }
+      if ($0 ~ /^\[/) {
+        if (in_plugins && !saw_enable && n_add > 0) {
+          emit_enable("")
+          saw_enable = 1
+        }
+        if (in_plugins && !saw_disable && n_dis > 0) {
+          emit_disable("")
+          saw_disable = 1
+        }
+        in_plugins = 0
+        print
+        next
+      }
+      if (in_plugins) {
+        clean = $0
+        sub(/#.*/, "", clean)
+        if (clean ~ /^[[:space:]]*enable[[:space:]]*=/) {
+          sub(/^[[:space:]]*enable[[:space:]]*=/, "", clean)
+          if (clean ~ /\]/) {
+            emit_enable(clean)
+            saw_enable = 1
+          } else {
+            in_arr = "enable"
+            arr_buf = clean
+          }
+          next
+        }
+        if (clean ~ /^[[:space:]]*disable[[:space:]]*=/) {
+          sub(/^[[:space:]]*disable[[:space:]]*=/, "", clean)
+          if (clean ~ /\]/) {
+            emit_disable(clean)
+            saw_disable = 1
+          } else {
+            in_arr = "disable"
+            arr_buf = clean
+          }
+          next
+        }
+      }
+      print
+    }
+    END {
+      if (in_plugins && !saw_enable && n_add > 0) {
+        emit_enable("")
+      }
+      if (in_plugins && !saw_disable && n_dis > 0) {
+        emit_disable("")
+      } else if (!saw_plugins && (n_add > 0 || n_dis > 0)) {
+        print ""
+        print "[plugins]"
+        if (n_add > 0) emit_enable("")
+        if (n_dis > 0) emit_disable("")
+      }
+    }
+  ' "$src_file" > "$dst_file"
 }
 
 in_list() {
@@ -232,6 +497,102 @@ in_list() {
     [ "$item" = "$needle" ] && return 0
   done
   return 1
+}
+
+join_csv() {
+  local out="" item
+  for item in "$@"; do
+    [ -n "$item" ] || continue
+    if [ -n "$out" ]; then
+      out="$out,$item"
+    else
+      out="$item"
+    fi
+  done
+  printf '%s' "$out"
+}
+
+has_pkg_config_lib() {
+  command -v pkg-config >/dev/null && pkg-config --exists "$1" 2>/dev/null
+}
+
+detect_system_profile() {
+  local os_name uid sock details=()
+  os_name="$(uname -s)"
+  DETECTED_PROFILE="headless"
+  DETECTED_DISPLAY_BACKEND="none"
+  DETECTED_PROFILE_REASON=""
+
+  if [ "$os_name" = "Darwin" ]; then
+    DETECTED_PROFILE="desktop"
+    DETECTED_DISPLAY_BACKEND="macos"
+    DETECTED_PROFILE_REASON="macOS"
+    return
+  fi
+
+  if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    DETECTED_PROFILE="desktop"
+    DETECTED_DISPLAY_BACKEND="wayland"
+    details+=("wayland")
+    [ -n "${XDG_CURRENT_DESKTOP:-}" ] && details+=("${XDG_CURRENT_DESKTOP}")
+    [ -n "${WAYLAND_DISPLAY:-}" ] && details+=("WAYLAND_DISPLAY=${WAYLAND_DISPLAY}")
+  elif [ "${XDG_SESSION_TYPE:-}" = "x11" ] || [ -n "${DISPLAY:-}" ]; then
+    DETECTED_PROFILE="desktop"
+    DETECTED_DISPLAY_BACKEND="x11"
+    details+=("x11")
+    [ -n "${XDG_CURRENT_DESKTOP:-}" ] && details+=("${XDG_CURRENT_DESKTOP}")
+    [ -n "${DISPLAY:-}" ] && details+=("DISPLAY=${DISPLAY}")
+  elif [ -n "${XDG_CURRENT_DESKTOP:-}" ] || [ -n "${DESKTOP_SESSION:-}" ]; then
+    DETECTED_PROFILE="desktop"
+    DETECTED_DISPLAY_BACKEND="unknown"
+    [ -n "${XDG_CURRENT_DESKTOP:-}" ] && details+=("${XDG_CURRENT_DESKTOP}")
+    [ -n "${DESKTOP_SESSION:-}" ] && details+=("${DESKTOP_SESSION}")
+  fi
+
+  if [ "$DETECTED_PROFILE" = "headless" ]; then
+    uid="$(id -u)"
+    for sock in "/run/user/$uid"/wayland-[0-9]*; do
+      if [ -S "$sock" ]; then
+        DETECTED_PROFILE="desktop"
+        DETECTED_DISPLAY_BACKEND="wayland"
+        details+=("socket Wayland aktif: $sock")
+        break
+      fi
+    done
+  fi
+
+  if [ "$DETECTED_PROFILE" = "headless" ]; then
+    for sock in /tmp/.X11-unix/X[0-9]*; do
+      if [ -S "$sock" ]; then
+        DETECTED_PROFILE="desktop"
+        DETECTED_DISPLAY_BACKEND="x11"
+        details+=("socket X11 aktif: $sock")
+        break
+      fi
+    done
+  fi
+
+  if [ "$DETECTED_PROFILE" = "headless" ] && command -v systemctl >/dev/null 2>&1; then
+    if systemctl is-active --quiet display-manager.service 2>/dev/null; then
+      DETECTED_PROFILE="desktop"
+      DETECTED_DISPLAY_BACKEND="unknown"
+      details+=("display-manager.service aktif")
+    fi
+  fi
+
+  if [ "$DETECTED_PROFILE" = "desktop" ]; then
+    local joined="" part
+    for part in "${details[@]}"; do
+      if [ -n "$joined" ]; then
+        joined="$joined; $part"
+      else
+        joined="$part"
+      fi
+    done
+    DETECTED_PROFILE_REASON="$joined"
+  else
+    DETECTED_PROFILE_REASON="tidak ada sesi grafis (DISPLAY/WAYLAND_DISPLAY/XDG_SESSION_TYPE kosong)"
+  fi
 }
 
 detect_pkg_mgr() {
@@ -255,12 +616,21 @@ pkg_for() {
     apt:rsync|pacman:rsync|dnf:rsync|brew:rsync) printf 'rsync' ;;
     apt:git|pacman:git|dnf:git|brew:git) printf 'git' ;;
     apt:curl|pacman:curl|dnf:curl|brew:curl) printf 'curl' ;;
+    apt:cc) printf 'build-essential' ;;
+    pacman:cc) printf 'base-devel' ;;
+    dnf:cc) printf 'gcc' ;;
     apt:npx|pacman:npx|dnf:npx) printf 'nodejs npm' ;;
     brew:npx) printf 'node' ;;
     apt:python3) printf 'python3 python3-venv' ;;
     pacman:python3) printf 'python' ;;
     dnf:python3|brew:python3) printf 'python3' ;;
     apt:sway|pacman:sway|dnf:sway) printf 'sway' ;;
+    apt:dbus-run-session|pacman:dbus-run-session) printf 'dbus' ;;
+    dnf:dbus-run-session) printf 'dbus-daemon' ;;
+    apt:util-linux|pacman:util-linux|dnf:util-linux) printf 'util-linux' ;;
+    apt:wayland) printf 'pkg-config libwayland-dev' ;;
+    pacman:wayland) printf 'pkgconf wayland' ;;
+    dnf:wayland) printf 'pkgconfig wayland-devel' ;;
     apt:alsa) printf 'pkg-config libasound2-dev' ;;
     pacman:alsa) printf 'pkgconf alsa-lib' ;;
     dnf:alsa) printf 'pkgconfig alsa-lib-devel' ;;
@@ -390,6 +760,37 @@ if [ -x "$HOME/.cargo/bin/cargo" ] && ! command -v cargo >/dev/null; then
 fi
 
 PKG_MGR="$(detect_pkg_mgr)"
+detect_system_profile
+if [ "$PROFILE_MODE" != "auto" ]; then
+  SYSTEM_PROFILE="$PROFILE_MODE"
+else
+  SYSTEM_PROFILE="$DETECTED_PROFILE"
+fi
+
+DESKTOP_PLUGINS=(
+  "rig_tui::WindowPlugin"
+  "rig_computer_use::VirtualDesktopPlugin"
+  "rig_computer_use::ComputerPlugin"
+  "rig_computer_use::FoxPlugin"
+)
+if [ "$(uname -s)" = "Darwin" ]; then
+  PLATFORM_DESKTOP_PLUGINS=(
+    "rig_tui::WindowPlugin"
+    "rig_computer_use::ComputerPlugin"
+    "rig_computer_use::FoxPlugin"
+  )
+else
+  PLATFORM_DESKTOP_PLUGINS=("${DESKTOP_PLUGINS[@]}")
+fi
+INSPECT_PLUGIN="rig_plugins::inspect::InspectPlugin"
+VOICE_PLUGIN="rig_voice::VoicePlugin"
+ADD_PLUGINS=()
+REMOVE_PLUGINS=()
+DISABLE_PLUGINS=()
+WILL_WRITE_SETTINGS=1
+DESKTOP_PLUGIN_ACTION="pertahankan"
+BUILD_DEP_MISSING=0
+
 MISSING_RUST=0
 REQ_LABELS=()
 REQ_PKGS=()
@@ -398,28 +799,165 @@ OPT_PKGS=()
 DO_INSTALL_REQ_DEPS=0
 DO_INSTALL_OPT_DEPS=0
 
-if ! command -v cargo >/dev/null; then
-  MISSING_RUST=1
-  REQ_LABELS+=("cargo/Rust (via rustup)")
-  if ! command -v curl >/dev/null; then
-    add_req_dep curl "curl (untuk memasang rustup)"
+effective_plugin_enabled() {
+  local p="$1"
+  if in_list "$p" ${REMOVE_PLUGINS[@]+"${REMOVE_PLUGINS[@]}"} || in_list "$p" ${DISABLE_PLUGINS[@]+"${DISABLE_PLUGINS[@]}"}; then
+    return 1
   fi
-fi
-command -v rsync >/dev/null || add_req_dep rsync "rsync (menyalin skills/plugins/docs)"
-command -v git >/dev/null || add_req_dep git "git (repo & dependensi plugin git)"
+  if in_list "$p" ${ADD_PLUGINS[@]+"${ADD_PLUGINS[@]}"}; then
+    return 0
+  fi
+  plugin_enabled "$EFFECTIVE_TOML_SOURCE" "$p"
+}
 
-command -v npx >/dev/null || add_opt_dep npx "npx/Node.js (MCP codegraph & skill dokumen)"
-command -v python3 >/dev/null || add_opt_dep python3 "python3 (MCP antislop-contrast & skill dokumen)"
-if [ "$(uname -s)" = "Linux" ]; then
-  if grep -q '"rig_computer_use::VirtualDesktopPlugin"' "$SRC/settings.toml" && ! plugin_disabled "rig_computer_use::VirtualDesktopPlugin"; then
-    command -v sway >/dev/null || add_opt_dep sway "sway (plugin rig_computer_use::VirtualDesktopPlugin)"
-  fi
-  if grep -q '"rig_voice::VoicePlugin"' "$SRC/settings.toml" && ! plugin_disabled "rig_voice::VoicePlugin"; then
-    if ! command -v pkg-config >/dev/null || ! pkg-config --exists alsa 2>/dev/null; then
-      add_opt_dep alsa "pkg-config + header ALSA (build rig-voice)"
+check_all_deps() {
+  MISSING_RUST=0
+  REQ_LABELS=()
+  REQ_PKGS=()
+  OPT_LABELS=()
+  OPT_PKGS=()
+  BUILD_DEP_MISSING=0
+
+  if ! command -v cargo >/dev/null; then
+    MISSING_RUST=1
+    REQ_LABELS+=("cargo/Rust (via rustup)")
+    if ! command -v curl >/dev/null; then
+      add_req_dep curl "curl (untuk memasang rustup)"
     fi
   fi
-fi
+  if ! command -v cc >/dev/null && ! command -v gcc >/dev/null && ! command -v clang >/dev/null; then
+    add_req_dep cc "compiler C (cc/gcc/clang untuk build aws-lc-sys & libsqlite3-sys)"
+  fi
+  command -v rsync >/dev/null || add_req_dep rsync "rsync (menyalin skills/plugins/docs)"
+  command -v git >/dev/null || add_req_dep git "git (repo & dependensi plugin git)"
+
+  command -v npx >/dev/null || add_opt_dep npx "npx/Node.js (MCP codegraph & skill dokumen)"
+  command -v python3 >/dev/null || add_opt_dep python3 "python3 (MCP antislop-contrast & skill dokumen)"
+  if [ "$(uname -s)" = "Linux" ]; then
+    local need_wayland=0 need_alsa=0
+    local p
+    for p in "${DESKTOP_PLUGINS[@]}"; do
+      if effective_plugin_enabled "$p"; then
+        need_wayland=1
+        break
+      fi
+    done
+    if effective_plugin_enabled "$INSPECT_PLUGIN"; then
+      need_alsa=1
+    fi
+    if effective_plugin_enabled "$VOICE_PLUGIN"; then
+      need_alsa=1
+    fi
+    if [ "$need_wayland" -eq 1 ] && ! has_pkg_config_lib wayland-client; then
+      add_opt_dep wayland "pkg-config + header wayland-client (build WindowPlugin/rig-computer-use)"
+      BUILD_DEP_MISSING=1
+    fi
+    if effective_plugin_enabled "rig_computer_use::VirtualDesktopPlugin"; then
+      command -v sway >/dev/null || add_opt_dep sway "sway (runtime plugin rig_computer_use::VirtualDesktopPlugin)"
+      command -v dbus-run-session >/dev/null || add_opt_dep dbus-run-session "dbus-run-session (runtime plugin rig_computer_use::VirtualDesktopPlugin)"
+      if ! command -v unshare >/dev/null || ! command -v setpriv >/dev/null; then
+        add_opt_dep util-linux "unshare & setpriv dari util-linux (runtime plugin rig_computer_use::VirtualDesktopPlugin)"
+      fi
+    fi
+    if [ "$need_alsa" -eq 1 ] && ! has_pkg_config_lib alsa; then
+      add_opt_dep alsa "pkg-config + header ALSA (build inspect/rig-voice)"
+      BUILD_DEP_MISSING=1
+    fi
+  fi
+}
+
+plan_profile_plugins() {
+  ADD_PLUGINS=()
+  REMOVE_PLUGINS=()
+  DISABLE_PLUGINS=()
+  DESKTOP_PLUGIN_ACTION="pertahankan"
+
+  if [ "$WILL_WRITE_SETTINGS" -eq 0 ]; then
+    DESKTOP_PLUGIN_ACTION="tidak diubah (mempertahankan settings.toml lama)"
+    return
+  fi
+
+  local os_name p has_any_desktop=0
+  os_name="$(uname -s)"
+  for p in "${PLATFORM_DESKTOP_PLUGINS[@]}"; do
+    if plugin_enabled "$EFFECTIVE_TOML_SOURCE" "$p"; then
+      has_any_desktop=1
+      break
+    fi
+  done
+
+  if [ "$os_name" = "Darwin" ] && plugin_enabled "$EFFECTIVE_TOML_SOURCE" "rig_computer_use::VirtualDesktopPlugin"; then
+    REMOVE_PLUGINS+=("rig_computer_use::VirtualDesktopPlugin")
+    echo "Catatan: menonaktifkan rig_computer_use::VirtualDesktopPlugin di macOS (hanya didukung di Linux)." >&2
+  fi
+
+  if [ "$SYSTEM_PROFILE" = "headless" ]; then
+    has_any_desktop=0
+    for p in "${DESKTOP_PLUGINS[@]}"; do
+      if plugin_enabled "$EFFECTIVE_TOML_SOURCE" "$p"; then
+        has_any_desktop=1
+        break
+      fi
+    done
+    if [ "$has_any_desktop" -eq 1 ]; then
+      REMOVE_PLUGINS=("${DESKTOP_PLUGINS[@]}")
+      DESKTOP_PLUGIN_ACTION="dinonaktifkan (profil headless)"
+    else
+      DESKTOP_PLUGIN_ACTION="nonaktif (profil headless)"
+    fi
+  elif [ "$SYSTEM_PROFILE" = "desktop" ]; then
+    if [ "$INTERACTIVE" -eq 1 ]; then
+      if [ "$os_name" = "Darwin" ]; then
+        echo "Plugin desktop (WindowPlugin, ComputerPlugin, FoxPlugin)"
+        echo "  tersedia di macOS (VirtualDesktopPlugin hanya tersedia di Linux)."
+      else
+        echo "Plugin desktop (WindowPlugin, VirtualDesktopPlugin, ComputerPlugin, FoxPlugin)"
+        echo "  membutuhkan header wayland-client (+ sway/dbus-run-session/util-linux untuk VirtualDesktopPlugin) di Linux."
+      fi
+      if prompt_yes_no "Aktifkan plugin desktop di settings.toml?" "Y"; then
+        ADD_PLUGINS=("${PLATFORM_DESKTOP_PLUGINS[@]}")
+        DESKTOP_PLUGIN_ACTION="diaktifkan"
+      elif [ "$has_any_desktop" -eq 1 ]; then
+        REMOVE_PLUGINS=("${DESKTOP_PLUGINS[@]}")
+        DESKTOP_PLUGIN_ACTION="dinonaktifkan"
+      else
+        DESKTOP_PLUGIN_ACTION="dilewati"
+      fi
+    elif [ "$PROFILE_MODE" = "desktop" ]; then
+      ADD_PLUGINS=("${PLATFORM_DESKTOP_PLUGINS[@]}")
+      DESKTOP_PLUGIN_ACTION="diaktifkan (--profile desktop)"
+    elif [ "$has_any_desktop" -eq 1 ]; then
+      DESKTOP_PLUGIN_ACTION="dipertahankan (sesuai repo)"
+    else
+      DESKTOP_PLUGIN_ACTION="tidak diubah (sesuai repo; gunakan --profile desktop untuk mengaktifkan)"
+    fi
+  fi
+
+  if [ "$SYSTEM_PROFILE" = "headless" ] && [ "$os_name" = "Linux" ] && ! has_pkg_config_lib alsa; then
+    if plugin_enabled "$EFFECTIVE_TOML_SOURCE" "$INSPECT_PLUGIN"; then
+      if [ "$INTERACTIVE" -eq 1 ]; then
+        echo "Catatan: $INSPECT_PLUGIN menarik dependensi build ALSA (via bevy_remote/bevy_dev_tools/bevy_audio/cpal)."
+        if prompt_yes_no "Nonaktifkan $INSPECT_PLUGIN agar build headless tidak butuh header ALSA?" "Y"; then
+          REMOVE_PLUGINS+=("$INSPECT_PLUGIN")
+        fi
+      else
+        echo "Catatan: menonaktifkan $INSPECT_PLUGIN pada profil headless karena header ALSA tidak tersedia." >&2
+        REMOVE_PLUGINS+=("$INSPECT_PLUGIN")
+      fi
+    fi
+    if plugin_enabled "$EFFECTIVE_TOML_SOURCE" "$VOICE_PLUGIN"; then
+      if [ "$INTERACTIVE" -eq 1 ]; then
+        echo "Catatan: $VOICE_PLUGIN menarik dependensi build ALSA (cpal/alsa-sys)."
+        if prompt_yes_no "Nonaktifkan $VOICE_PLUGIN agar build headless tidak butuh header ALSA?" "Y"; then
+          DISABLE_PLUGINS+=("$VOICE_PLUGIN")
+        fi
+      else
+        echo "Catatan: menonaktifkan $VOICE_PLUGIN pada profil headless karena header ALSA tidak tersedia." >&2
+        DISABLE_PLUGINS+=("$VOICE_PLUGIN")
+      fi
+    fi
+  fi
+}
 
 if grep -q 'antigravity[[:space:]]*=[[:space:]]*"agy-bridge"' "$SRC/settings.toml" && ! command -v agy >/dev/null; then
   echo "Catatan: CLI 'agy' tidak ditemukan di PATH; [bridge] antigravity (agy-bridge) membutuhkan 'agy' yang dipasang terpisah." >&2
@@ -446,6 +984,11 @@ if [ "$INTERACTIVE" -eq 1 ]; then
   echo "==> Instalasi interaktif rig-config"
   echo "    Tekan Enter untuk menerima nilai default; Ctrl+C untuk batal."
   echo
+  echo "==> Deteksi lingkungan sistem"
+  echo "  OS / arsitektur : $(uname -s) ($(uname -m))"
+  echo "  Tipe terdeteksi : $DETECTED_PROFILE ($DETECTED_PROFILE_REASON)"
+  echo "  Package manager : $PKG_MGR"
+  echo
 
   while true; do
     chosen_home="$(prompt_line "Lokasi RIG_HOME [$RIG_HOME]: " "$RIG_HOME")"
@@ -456,6 +999,27 @@ if [ "$INTERACTIVE" -eq 1 ]; then
     fi
     echo "RIG_HOME harus berupa path absolut (mis. ~/.rig atau /path/kustom)." >&2
   done
+
+  if [ "$PROFILE_MODE" = "auto" ]; then
+    SYSTEM_PROFILE="$(prompt_profile "$DETECTED_PROFILE")"
+  fi
+
+  if [ -f "$RIG_HOME/settings.toml" ] || [ -f "$RIG_HOME/mcp.json" ]; then
+    if ! prompt_yes_no "Timpa settings.toml dan mcp.json yang sudah ada (cadangan otomatis dibuat)?" "Y"; then
+      OVERWRITE_CONFIG=0
+    fi
+  fi
+
+  if [ "$OVERWRITE_CONFIG" -eq 1 ] || [ ! -f "$RIG_HOME/settings.toml" ]; then
+    WILL_WRITE_SETTINGS=1
+    EFFECTIVE_TOML_SOURCE="$SRC/settings.toml"
+  else
+    WILL_WRITE_SETTINGS=0
+    EFFECTIVE_TOML_SOURCE="$RIG_HOME/settings.toml"
+  fi
+
+  plan_profile_plugins
+  check_all_deps
 
   if [ "${#REQ_LABELS[@]}" -gt 0 ]; then
     echo "Dependensi wajib yang belum terpasang:"
@@ -480,15 +1044,19 @@ if [ "$INTERACTIVE" -eq 1 ]; then
   fi
 
   if [ "${#OPT_LABELS[@]}" -gt 0 ]; then
-    echo "Dependensi opsional yang belum terpasang:"
+    echo "Dependensi opsional/build plugin yang belum terpasang:"
     for lbl in "${OPT_LABELS[@]}"; do
       echo "  - $lbl"
     done
     if [ "${#OPT_PKGS[@]}" -gt 0 ] && [ "$PKG_MGR" != "none" ]; then
       def_opt="N"
-      [ "$INSTALL_DEPS" -eq 1 ] && def_opt="Y"
-      if prompt_yes_no "Pasang paket opsional (${OPT_PKGS[*]}) via $PKG_MGR?" "$def_opt"; then
+      if [ "$INSTALL_DEPS" -eq 1 ] || [ "$BUILD_DEP_MISSING" -eq 1 ]; then
+        def_opt="Y"
+      fi
+      if prompt_yes_no "Pasang paket (${OPT_PKGS[*]}) via $PKG_MGR?" "$def_opt"; then
         DO_INSTALL_OPT_DEPS=1
+      elif [ "$BUILD_DEP_MISSING" -eq 1 ]; then
+        echo "Peringatan: tanpa header sistem tersebut, 'rig build' bisa gagal untuk plugin yang aktif." >&2
       fi
     else
       echo "Peringatan: package manager tidak dikenali atau paket tidak tersedia otomatis; lewati." >&2
@@ -526,12 +1094,6 @@ if [ "$INTERACTIVE" -eq 1 ]; then
     fi
   fi
 
-  if [ -f "$RIG_HOME/settings.toml" ] || [ -f "$RIG_HOME/mcp.json" ]; then
-    if ! prompt_yes_no "Timpa settings.toml dan mcp.json yang sudah ada (cadangan otomatis dibuat)?" "Y"; then
-      OVERWRITE_CONFIG=0
-    fi
-  fi
-
   office_checked=1
   if office_check_out="$(RIG_HOME="$RIG_HOME" "$REPO/setup-office.sh" --check 2>&1)"; then
     office_ready=1
@@ -558,7 +1120,7 @@ if [ "$INTERACTIVE" -eq 1 ]; then
       UPGRADE_OFFICE=1
       in_list "--upgrade" ${OFFICE_ARGS[@]+"${OFFICE_ARGS[@]}"} || OFFICE_ARGS+=(--upgrade)
     fi
-    if [ "$INSTALL_OFFICE" = "1" ] && [ "$SKIP_APT_FLAG_SET" -eq 0 ] && grep -Eq 'paket (apt|pacman) belum terpasang:' <<< "$office_check_out"; then
+    if [ "$INSTALL_OFFICE" = "1" ] && [ "$SKIP_APT_FLAG_SET" -eq 0 ] && grep -Eq 'paket (apt|pacman|dnf) belum terpasang:' <<< "$office_check_out"; then
       if ! prompt_yes_no "Pasang paket sistem untuk skill dokumen (butuh sudo)?" "Y"; then
         OFFICE_ARGS+=(--skip-apt)
       fi
@@ -623,6 +1185,9 @@ if [ "$INTERACTIVE" -eq 1 ]; then
 
 ==> Ringkasan instalasi
   RIG_HOME          : $RIG_HOME
+  Sistem terdeteksi : $DETECTED_PROFILE ($DETECTED_PROFILE_REASON)
+  Profil aktif      : $SYSTEM_PROFILE
+  Plugin desktop    : $DESKTOP_PLUGIN_ACTION
   Dependensi wajib  : $req_summary
   Dependensi ops.   : $opt_summary
   Versi rig         : $rig_summary
@@ -637,6 +1202,16 @@ EOF
     exit 0
   fi
 else
+  echo "==> Sistem terdeteksi: $DETECTED_PROFILE ($DETECTED_PROFILE_REASON); profil aktif: $SYSTEM_PROFILE"
+  if [ "$OVERWRITE_CONFIG" -eq 1 ] || [ ! -f "$RIG_HOME/settings.toml" ]; then
+    WILL_WRITE_SETTINGS=1
+    EFFECTIVE_TOML_SOURCE="$SRC/settings.toml"
+  else
+    WILL_WRITE_SETTINGS=0
+    EFFECTIVE_TOML_SOURCE="$RIG_HOME/settings.toml"
+  fi
+  plan_profile_plugins
+  check_all_deps
   if [ "$INSTALL_DEPS" -eq 1 ]; then
     DO_INSTALL_REQ_DEPS=1
     [ "$PKG_MGR" != "none" ] && DO_INSTALL_OPT_DEPS=1
@@ -718,7 +1293,14 @@ fi
 
 echo "==> Menyalin konfigurasi ke $RIG_HOME"
 if [ "$OVERWRITE_CONFIG" -eq 1 ] || [ ! -f "$RIG_HOME/settings.toml" ]; then
-  cp "$SRC/settings.toml" "$RIG_HOME/settings.toml"
+  add_csv="$(join_csv ${ADD_PLUGINS[@]+"${ADD_PLUGINS[@]}"})"
+  rm_csv="$(join_csv ${REMOVE_PLUGINS[@]+"${REMOVE_PLUGINS[@]}"})"
+  dis_csv="$(join_csv ${DISABLE_PLUGINS[@]+"${DISABLE_PLUGINS[@]}"})"
+  if [ -n "$add_csv" ] || [ -n "$rm_csv" ] || [ -n "$dis_csv" ]; then
+    update_plugins_toml "$SRC/settings.toml" "$RIG_HOME/settings.toml" "$add_csv" "$rm_csv" "$dis_csv"
+  else
+    cp "$SRC/settings.toml" "$RIG_HOME/settings.toml"
+  fi
   chmod 600 "$RIG_HOME/settings.toml"
 else
   echo "==> Mempertahankan $RIG_HOME/settings.toml yang sudah ada"

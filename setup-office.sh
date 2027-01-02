@@ -60,7 +60,7 @@ usage() {
 Cara pakai: setup-office.sh [--check] [--skip-apt] [--upgrade] [-h|--help]
 
   --check     Periksa saja tanpa mengubah sistem atau mengakses jaringan.
-  --skip-apt  Lewati pemasangan paket sistem lewat apt-get/pacman.
+  --skip-apt  Lewati pemasangan paket sistem lewat apt-get/pacman/dnf.
   --upgrade   Perbarui paket Python (pip --upgrade) dan paket Node (npm update) yang terkelola.
   -h, --help  Tampilkan bantuan ini.
 
@@ -196,6 +196,46 @@ setup_system_packages() {
     echo "==> Memasang paket pacman: ${missing[*]}"
     if ! "${pac_cmd[@]}" -S --needed --noconfirm "${missing[@]}"; then
       note_err "gagal memasang paket pacman: ${missing[*]}"
+    fi
+  elif command -v dnf >/dev/null; then
+    local missing=()
+    command -v pdftoppm >/dev/null || missing+=("poppler-utils")
+    if ! command -v soffice >/dev/null; then
+      missing+=("libreoffice-core" "libreoffice-writer" "libreoffice-calc" "libreoffice-impress")
+    elif command -v rpm >/dev/null; then
+      local lo_pkg
+      for lo_pkg in libreoffice-writer libreoffice-calc libreoffice-impress; do
+        rpm -q "$lo_pkg" >/dev/null 2>&1 || missing+=("$lo_pkg")
+      done
+    fi
+    command -v pandoc >/dev/null || missing+=("pandoc-cli")
+    if ! command -v python3 >/dev/null || ! python3 -c 'import ensurepip' >/dev/null 2>&1; then
+      missing+=("python3")
+    fi
+    if [ "${#missing[@]}" -eq 0 ]; then
+      echo "OK: alat sistem (pdftoppm, soffice, pandoc, python3 venv)"
+      return
+    fi
+    if [ "$CHECK_ONLY" -eq 1 ]; then
+      note_err "paket dnf belum terpasang: ${missing[*]}"
+      return
+    fi
+    if [ "$SKIP_APT" -eq 1 ]; then
+      note_err "paket dnf dilewati (--skip-apt): sudo dnf install -y ${missing[*]}"
+      return
+    fi
+    local dnf_cmd=(dnf)
+    if [ "$(id -u)" -ne 0 ]; then
+      if command -v sudo >/dev/null && { [ -t 0 ] || sudo -n true >/dev/null 2>&1; }; then
+        dnf_cmd=(sudo dnf)
+      else
+        note_err "tidak bisa menjalankan sudo dnf otomatis; jalankan manual: sudo dnf install -y ${missing[*]}"
+        return
+      fi
+    fi
+    echo "==> Memasang paket dnf: ${missing[*]}"
+    if ! "${dnf_cmd[@]}" install -y "${missing[@]}"; then
+      note_err "gagal memasang paket dnf: ${missing[*]}"
     fi
   else
     check_non_apt_system
