@@ -16,6 +16,11 @@ if [ "${INSTALL_OFFICE:-0}" = "1" ]; then
 fi
 SKIP_APT_FLAG_SET=0
 UPGRADE_OFFICE=0
+INSTALL_EXTRAS=0
+INSTALL_ARCHIFY=1
+ARCHIFY_FLAG_SET=0
+UPDATE_ARCHIFY=0
+ARCHIFY_REPO_URL="https://github.com/tt-a1i/archify.git"
 RUN_BUILD=1
 BUILD_FLAG_SET=0
 OVERWRITE_CONFIG=1
@@ -31,7 +36,9 @@ Cara pakai: install.sh [opsi]
   --install-deps     Pasang otomatis dependensi wajib/opsional yang belum terpasang (rustup + paket sistem).
   --update           Perbarui repo rig-config (git pull --ff-only), rig bila lebih lama, dan paket skill dokumen (--upgrade bila dijalankan).
   --with-office      Ikut jalankan setup-office.sh untuk dependensi runtime skill dokumen (pdf/xlsx/docx/pptx).
-  --skip-apt         Lewati paket sistem (apt-get/pacman/dnf) saat menjalankan setup-office.sh (hanya berlaku dengan --with-office).
+  --with-extras      Sama seperti --with-office --extras (Playwright Chromium, pandas, markitdown, numpy/scipy, anthropic/mcp, react-icons/sharp, @playwright/cli, qpdf/tesseract/ffmpeg).
+  --skip-apt         Lewati paket sistem (apt-get/pacman/dnf) saat menjalankan setup-office.sh (hanya berlaku dengan --with-office/--with-extras).
+  --skip-archify     Lewati pemasangan/pembaruan Archify (skill + MCP diagram interaktif di $RIG_HOME/archify).
   --no-build         Lewati langkah 'rig build'.
   -h, --help         Tampilkan bantuan ini.
 
@@ -80,9 +87,19 @@ while [ "$#" -gt 0 ]; do
       INSTALL_OFFICE=1
       OFFICE_FLAG_SET=1
       ;;
+    --with-extras)
+      INSTALL_OFFICE=1
+      OFFICE_FLAG_SET=1
+      INSTALL_EXTRAS=1
+      OFFICE_ARGS+=(--extras)
+      ;;
     --skip-apt)
       OFFICE_ARGS+=(--skip-apt)
       SKIP_APT_FLAG_SET=1
+      ;;
+    --skip-archify)
+      INSTALL_ARCHIFY=0
+      ARCHIFY_FLAG_SET=1
       ;;
     --no-build)
       RUN_BUILD=0
@@ -102,7 +119,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 if [ "$INSTALL_OFFICE" != "1" ] && [ "$SKIP_APT_FLAG_SET" -eq 1 ]; then
-  echo "--skip-apt hanya berlaku bersama --with-office atau INSTALL_OFFICE=1." >&2
+  echo "--skip-apt hanya berlaku bersama --with-office, --with-extras, atau INSTALL_OFFICE=1." >&2
   exit 2
 fi
 
@@ -831,7 +848,7 @@ check_all_deps() {
   command -v rsync >/dev/null || add_req_dep rsync "rsync (menyalin skills/plugins/docs)"
   command -v git >/dev/null || add_req_dep git "git (repo & dependensi plugin git)"
 
-  command -v npx >/dev/null || add_opt_dep npx "npx/Node.js (MCP codegraph & skill dokumen)"
+  command -v npx >/dev/null || add_opt_dep npx "npx/Node.js (MCP codegraph, archify & skill dokumen)"
   command -v python3 >/dev/null || add_opt_dep python3 "python3 (MCP antislop-contrast & skill dokumen)"
   if [ "$(uname -s)" = "Linux" ]; then
     local need_wayland=0 need_alsa=0
@@ -957,6 +974,39 @@ plan_profile_plugins() {
       fi
     fi
   fi
+}
+
+node_major_ok() {
+  command -v node >/dev/null || return 1
+  node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)' >/dev/null 2>&1
+}
+
+archify_browser_ok() {
+  if [ -n "${ARCHIFY_CHROME+x}" ]; then
+    [ -n "$ARCHIFY_CHROME" ] && [ -x "$ARCHIFY_CHROME" ]
+    return
+  fi
+  local cmd
+  for cmd in google-chrome google-chrome-stable chromium chromium-browser microsoft-edge microsoft-edge-stable; do
+    command -v "$cmd" >/dev/null 2>&1 && return 0
+  done
+  return 1
+}
+
+link_archify_skill() {
+  local name="$1" target="$ARCHIFY_DIR/$1" link="$RIG_HOME/skills/$1"
+  if [ -L "$link" ]; then
+    if [ "$(readlink "$link")" = "$target" ]; then
+      return 0
+    fi
+    echo "Peringatan: $link sudah berupa symlink ke tujuan lain ($(readlink "$link")); dilewati." >&2
+    return 1
+  fi
+  if [ -e "$link" ]; then
+    echo "Peringatan: $link sudah ada dan bukan symlink Archify; dilewati." >&2
+    return 1
+  fi
+  ln -s "$target" "$link"
 }
 
 if grep -q 'antigravity[[:space:]]*=[[:space:]]*"agy-bridge"' "$SRC/settings.toml" && ! command -v agy >/dev/null; then
@@ -1095,7 +1145,9 @@ if [ "$INTERACTIVE" -eq 1 ]; then
   fi
 
   office_checked=1
-  if office_check_out="$(RIG_HOME="$RIG_HOME" "$REPO/setup-office.sh" --check 2>&1)"; then
+  office_check_args=(--check)
+  [ "$INSTALL_EXTRAS" -eq 1 ] && office_check_args+=(--extras)
+  if office_check_out="$(RIG_HOME="$RIG_HOME" "$REPO/setup-office.sh" "${office_check_args[@]}" 2>&1)"; then
     office_ready=1
     if [ "$UPDATE_MODE" -eq 1 ]; then
       INSTALL_OFFICE=1
@@ -1116,6 +1168,12 @@ if [ "$INTERACTIVE" -eq 1 ]; then
         INSTALL_OFFICE=1
       fi
     fi
+    if [ "$INSTALL_OFFICE" = "1" ] && [ "$INSTALL_EXTRAS" -eq 0 ]; then
+      if prompt_yes_no "Sertakan dependensi ekstra (--extras: Playwright Chromium, pandas, markitdown, numpy/scipy, anthropic/mcp, react-icons/sharp, @playwright/cli, qpdf/tesseract/ffmpeg)?" "N"; then
+        INSTALL_EXTRAS=1
+        in_list "--extras" ${OFFICE_ARGS[@]+"${OFFICE_ARGS[@]}"} || OFFICE_ARGS+=(--extras)
+      fi
+    fi
     if [ "$INSTALL_OFFICE" = "1" ] && [ "$UPDATE_MODE" -eq 1 ]; then
       UPGRADE_OFFICE=1
       in_list "--upgrade" ${OFFICE_ARGS[@]+"${OFFICE_ARGS[@]}"} || OFFICE_ARGS+=(--upgrade)
@@ -1124,6 +1182,25 @@ if [ "$INTERACTIVE" -eq 1 ]; then
       if ! prompt_yes_no "Pasang paket sistem untuk skill dokumen (butuh sudo)?" "Y"; then
         OFFICE_ARGS+=(--skip-apt)
       fi
+    fi
+  fi
+
+  ARCHIFY_DIR="$RIG_HOME/archify"
+  archify_ready=0
+  if [ -d "$ARCHIFY_DIR/.git" ]; then
+    archify_ready=1
+    if [ "$INSTALL_ARCHIFY" -eq 1 ]; then
+      if [ "$UPDATE_MODE" -eq 1 ]; then
+        UPDATE_ARCHIFY=1
+      elif [ "$ARCHIFY_FLAG_SET" -eq 0 ]; then
+        if prompt_yes_no "Archify sudah terpasang. Perbarui via git pull --ff-only?" "N"; then
+          UPDATE_ARCHIFY=1
+        fi
+      fi
+    fi
+  elif [ "$ARCHIFY_FLAG_SET" -eq 0 ]; then
+    if ! prompt_yes_no "Pasang Archify (skill + MCP diagram interaktif, ~36 MB dari GitHub)?" "Y"; then
+      INSTALL_ARCHIFY=0
     fi
   fi
 
@@ -1181,6 +1258,18 @@ if [ "$INTERACTIVE" -eq 1 ]; then
     office_summary="dilewati (belum lengkap)"
   fi
 
+  if [ "$INSTALL_ARCHIFY" -eq 0 ]; then
+    archify_summary="dilewati"
+  elif [ "$archify_ready" -eq 1 ] && [ "$UPDATE_ARCHIFY" -eq 1 ]; then
+    archify_summary="perbarui via git pull --ff-only di $ARCHIFY_DIR"
+  elif [ "$archify_ready" -eq 1 ]; then
+    archify_summary="sudah terpasang (pastikan symlink skill aktif)"
+  elif [ -e "$ARCHIFY_DIR" ]; then
+    archify_summary="peringatan: $ARCHIFY_DIR bukan checkout git (dilewati)"
+  else
+    archify_summary="clone sparse ke $ARCHIFY_DIR & tautkan skill archify/archify-pr"
+  fi
+
   cat <<EOF
 
 ==> Ringkasan instalasi
@@ -1193,6 +1282,7 @@ if [ "$INTERACTIVE" -eq 1 ]; then
   Versi rig         : $rig_summary
   Konfigurasi       : $cfg_summary
   Skill/plugin/docs : salin ke $RIG_HOME & pasang ~/.local/bin/agy-bridge
+  Archify           : $archify_summary
   rig build         : $([ "$RUN_BUILD" -eq 1 ] && echo "ya" || echo "dilewati")
   Skill dokumen     : $office_summary
 EOF
@@ -1231,6 +1321,10 @@ else
   if [ "$UPDATE_MODE" -eq 1 ] && [ "$INSTALL_OFFICE" = "1" ]; then
     UPGRADE_OFFICE=1
     in_list "--upgrade" ${OFFICE_ARGS[@]+"${OFFICE_ARGS[@]}"} || OFFICE_ARGS+=(--upgrade)
+  fi
+  ARCHIFY_DIR="$RIG_HOME/archify"
+  if [ "$INSTALL_ARCHIFY" -eq 1 ] && [ "$UPDATE_MODE" -eq 1 ] && [ -d "$ARCHIFY_DIR/.git" ]; then
+    UPDATE_ARCHIFY=1
   fi
 fi
 
@@ -1317,6 +1411,56 @@ for d in skills plugins docs; do
   [ -d "$SRC/$d" ] || continue
   rsync -a --exclude target --exclude .cargo --exclude .git --exclude __pycache__ --exclude '*.pyc' "$SRC/$d/" "$RIG_HOME/$d/"
 done
+
+archify_status=0
+if [ "$INSTALL_ARCHIFY" -eq 1 ]; then
+  if [ -d "$ARCHIFY_DIR/.git" ]; then
+    if [ "$UPDATE_ARCHIFY" -eq 1 ]; then
+      if [ -n "$(git -C "$ARCHIFY_DIR" status --porcelain 2>/dev/null)" ]; then
+        echo "Catatan: working tree $ARCHIFY_DIR memiliki perubahan lokal; pembaruan Archify dilewati." >&2
+      else
+        echo "==> Memperbarui Archify (git pull --ff-only)"
+        if ! git -C "$ARCHIFY_DIR" pull --ff-only; then
+          echo "Peringatan: gagal memperbarui Archify di $ARCHIFY_DIR." >&2
+          archify_status=1
+        fi
+      fi
+    fi
+  elif [ -e "$ARCHIFY_DIR" ]; then
+    echo "Peringatan: $ARCHIFY_DIR sudah ada tetapi bukan checkout git; pemasangan Archify dilewati." >&2
+    archify_status=1
+  else
+    echo "==> Memasang Archify (sparse clone) ke $ARCHIFY_DIR"
+    archify_tmp="$RIG_HOME/.archify-tmp.$$"
+    rm -rf "$archify_tmp"
+    if git clone --depth 1 --filter=blob:none --sparse "$ARCHIFY_REPO_URL" "$archify_tmp" \
+      && git -C "$archify_tmp" sparse-checkout set --cone archify archify-pr \
+      && mv "$archify_tmp" "$ARCHIFY_DIR"; then
+      :
+    else
+      rm -rf "$archify_tmp"
+      echo "Peringatan: gagal meng-clone Archify dari $ARCHIFY_REPO_URL." >&2
+      archify_status=1
+    fi
+  fi
+
+  if [ -d "$ARCHIFY_DIR/archify" ] && [ -d "$ARCHIFY_DIR/archify-pr" ]; then
+    mkdir -p "$RIG_HOME/skills"
+    link_archify_skill archify || archify_status=1
+    link_archify_skill archify-pr || archify_status=1
+  elif [ "$archify_status" -eq 0 ]; then
+    echo "Peringatan: folder archify/archify-pr tidak lengkap di $ARCHIFY_DIR." >&2
+    archify_status=1
+  fi
+
+  if ! node_major_ok; then
+    echo "Peringatan: server MCP 'archify' membutuhkan Node.js >=18 di PATH." >&2
+  fi
+  if [ "$INSTALL_EXTRAS" -eq 0 ] && ! archify_browser_ok; then
+    echo "Catatan: Chrome/Chromium/Edge tidak ditemukan; browser-check/export-svg/story video Archify akan dilewati sampai browser tersedia (atau jalankan setup-office.sh --extras)." >&2
+  fi
+fi
+
 if [ "$OVERWRITE_CONFIG" -eq 1 ] || [ ! -f "$RIG_HOME/mcp.json" ]; then
   sed "s|__RIG_HOME__|$RIG_HOME|g" "$SRC/mcp.template.json" > "$RIG_HOME/mcp.json"
 else
@@ -1367,4 +1511,8 @@ EOF
 if [ "$office_status" -ne 0 ]; then
   echo "Peringatan: instalasi rig selesai, tetapi setup-office.sh belum lengkap (lihat baris KURANG di atas)." >&2
   exit "$office_status"
+fi
+if [ "$archify_status" -ne 0 ]; then
+  echo "Peringatan: instalasi rig selesai, tetapi pemasangan/pembaruan Archify belum lengkap (lihat peringatan di atas)." >&2
+  exit "$archify_status"
 fi

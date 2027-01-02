@@ -13,6 +13,14 @@
       "type": "stdio",
       "command": "python3",
       "args": ["__RIG_HOME__/skills/antislop/antislop-human/contrast-mcp.py"]
+    },
+    "archify": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["__RIG_HOME__/archify/archify/bin/archify.mjs", "mcp"],
+      "env": {
+        "ARCHIFY_UPDATE_CHECK_DISABLED": "1"
+      }
     }
   }
 }
