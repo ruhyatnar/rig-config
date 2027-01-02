@@ -1,5 +1,5 @@
 [plugins]
-enable = ["rig_bridge::BridgePlugin", "rig_acp::AcpPlugin", "rig_mcp_client::McpPlugin", "rig_basics::subagents::SubagentsPlugin", "rig_basics::redact::RedactPlugin", "rig_basics::agent_picker::AgentPickerPlugin", "rig_basics::telemetry::effect_log::EffectLogPlugin", "rig_basics::telemetry::diagnostics::DiagnosticsPlugin", "rig_basics::approval::ApprovalPlugin", "rig_basics::preview::PreviewPlugin", "rig_basics::budget::BudgetPlugin", "rig_mcp_client::approval::McpApprovalPlugin", "rig_linear::LinearPlugin", "rig_watch::WatchPlugin", "rig_fold::FoldPlugin", "rig_basics::sessions::forks::ForksPlugin", "rig_db_sessions::DbSessionsPlugin", "rig_devlog::DevlogPlugin", "rig_hidden_desktop_wayland::HiddenDesktopWaylandPlugin"]
+enable = ["rig_bridge::BridgePlugin", "rig_mcp_client::acp::AcpPlugin", "rig_mcp_client::mcp::McpPlugin", "rig_basics::subagents::SubagentsPlugin", "rig_basics::redact::RedactPlugin", "rig_basics::agent_picker::AgentPickerPlugin", "rig_basics::telemetry::effect_log::EffectLogPlugin", "rig_basics::telemetry::diagnostics::DiagnosticsPlugin", "rig_basics::approval::ApprovalPlugin", "rig_basics::preview::PreviewPlugin", "rig_basics::budget::BudgetPlugin", "rig_mcp_client::approval::McpApprovalPlugin", "rig_linear::linear::LinearPlugin", "rig_plugins::watch::WatchPlugin", "rig_plugins::fold::FoldPlugin", "rig_basics::sessions::forks::ForksPlugin", "rig_db_sessions::DbSessionsPlugin", "rig_linear::devlog::DevlogPlugin"]
 disable = ["rig_voice::VoicePlugin"]
 
 # Made by `rig plugin new claude_compat`.
@@ -13,24 +13,18 @@ crate = "agent_orchestrator"
 path = "plugins/agent_orchestrator"
 plugin = "agent_orchestrator::AgentOrchestratorPlugin"
 
-# Added by `rig plugin add rig_remote_agents::RemoteAgentsPlugin`.
-[[plugins.extra]]
-crate = "rig-remote-agents"
-plugin = "rig_remote_agents::RemoteAgentsPlugin"
-version = "=0.48.0-rc.3"
-
 # Added by `rig plugin add rig_workspaces::WorkspacesPlugin`.
 [[plugins.extra]]
 crate = "rig-workspaces"
 plugin = "rig_workspaces::WorkspacesPlugin"
-version = "=0.48.0-rc.3"
+version = "=0.48.0"
 
 # Added by `rig plugin add rig_voice::VoicePlugin`.
 [[plugins.extra]]
 crate = "rig-voice"
 plugin = "rig_voice::VoicePlugin"
 git = "https://github.com/0xPlaygrounds/rig"
-rev = "v0.48.0-rc.3"
+rev = "v0.48.0"
 
 [bridge]
 # agy dibungkus agar `agy models` tidak melewati batas 5 detik bridge.

@@ -3062,9 +3062,9 @@ dependencies = [
 
 [[package]]
 name = "rig-basics"
-version = "0.48.0-rc.3"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f861e94be0ef10b1ba8e096d8391fb1f9be6dfe412f9db374013f89a807b2a24"
+checksum = "0b38e51e644c9f7f756847753c695e3e8c1bb2766261b89243808919f08b4dc7"
 dependencies = [
  "async-channel",
  "bevy_app",
@@ -3093,9 +3093,9 @@ dependencies = [
 
 [[package]]
 name = "rig-cassette"
-version = "0.48.0-rc.3"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "979e309884cad5361f387fde8416b838a08dd2cbe6c5039ae7382b2154fc233f"
+checksum = "2f399027a971e534e5a44ce53cbfc1d66e52efe23e49225983576ffbd7e34566"
 dependencies = [
  "base64 0.23.1",
  "futures",
@@ -3108,9 +3108,9 @@ dependencies = [
 
 [[package]]
 name = "rig-core"
-version = "0.48.0-rc.3"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "728c50f3b84eb79a759e523b9cce7f541dcdfa9d6e8af6484c1cdf508283293b"
+checksum = "1303d0c814d33d2c38dd8e8594a0b07e6ee5a28ab6377ba4ba8b35117d2bea79"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -3142,9 +3142,9 @@ dependencies = [
 
 [[package]]
 name = "rig-derive"
-version = "0.48.0-rc.3"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c5985dd36d88727e821267965b477ea66da2dacb043c43d5f2b48c2fc6d6bb5a"
+checksum = "5c96cb7f85ba26ec35add644b7dc6b1e723a1e8665a8d1a7c96304b955a1b171"
 dependencies = [
  "convert_case 0.11.0",
  "proc-macro-crate",
@@ -3155,9 +3155,9 @@ dependencies = [
 
 [[package]]
 name = "rig-ecs"
-version = "0.48.0-rc.3"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "387bee30781ac694621033ed057120d763aa59cd1472381760277a407b5a32f9"
+checksum = "ea3baa2165dad14738dfb1a083b0a7a753ba527ca7cf12ec7063d4d978b83aef"
 dependencies = [
  "async-channel",
  "bevy_app",
@@ -3180,9 +3180,9 @@ dependencies = [
 
 [[package]]
 name = "rig-harness"
-version = "0.48.0-rc.3"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c1b44e2ed56e74559384ad6cc068da3fa86ae411ca3684c6a5ae7faea93a39b0"
+checksum = "630f80721cfb5bd94f25e162f62a61e85032927b35fc5761ce34a8937ed40d32"
 dependencies = [
  "async-channel",
  "bevy",
@@ -3211,18 +3211,18 @@ dependencies = [
 
 [[package]]
 name = "rig-harness-protocol"
-version = "0.48.0-rc.3"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0430c1195211c71c3f0eb7fea7073ca2034f784e94125a03c72aca24834066b0"
+checksum = "f620df0bb068fc44bbb0b05c64e59eaf8d4ad32058498aebc0e9a7198e8099a9"
 dependencies = [
  "toml_edit",
 ]
 
 [[package]]
 name = "rig-http"
-version = "0.48.0-rc.3"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4eb3d0cc85511080b64d38187dda743b8a19e831062934a55e277fe739589172"
+checksum = "1819fb709e8adbd27eaf3799f8e1a1a7d1c0f38971bb9dd96ba935210fd120ac"
 dependencies = [
  "bytes",
  "futures",
@@ -3237,9 +3237,9 @@ dependencies = [
 
 [[package]]
 name = "rig-markdown"
-version = "0.48.0-rc.3"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "917e7f99ce328a3df0e71514a2c027a83c6d2f6d4709c17ed7e55c86e035943c"
+checksum = "d7d5d4c896c127392a4469e716e60610bc4a4228d04b9a8eccc2b092ed9f8819"
 dependencies = [
  "pulldown-cmark",
  "ratatui-core",
@@ -3249,9 +3249,9 @@ dependencies = [
 
 [[package]]
 name = "rig-memory"
-version = "0.48.0-rc.3"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a7acbd1cc5868db6693196502eac5bf9bd1b44777fe8c5b6cefbf23067d662d7"
+checksum = "77adca3a8c0875f04f7cb8f2bd9c530383d008bf984c1fc5edb3e52f089159a3"
 dependencies = [
  "base64 0.23.1",
  "memchr",
@@ -3263,9 +3263,9 @@ dependencies = [
 
 [[package]]
 name = "rig-reqwest"
-version = "0.48.0-rc.3"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d4b2eb000b6cec722718f6daac668b4110c25308e486ca1603aa99f300a4095b"
+checksum = "ffcb3c6477e639f5324caa94ffe8e4694db6bfe9dacbc6ea27b9dea30be5c63a"
 dependencies = [
  "bytes",
  "futures",
@@ -3280,9 +3280,9 @@ dependencies = [
 
 [[package]]
 name = "rig-tools"
-version = "0.48.0-rc.3"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4852247b7f3ca68f6fd88648c10e41ecf248a7ce1852ac36aa3774ce8cbc95b7"
+checksum = "ddb7f9308024ae539f4e63af7aa09e37e1aae175d3baf3988b53ec2d68764dae"
 dependencies = [
  "base64 0.23.1",
  "futures",
@@ -3302,9 +3302,9 @@ dependencies = [
 
 [[package]]
 name = "rig-tui"
-version = "0.48.0-rc.3"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ccaf7f8e6e45944018be12a687d53ffb81b82db8c983880217c73d6d2f82774b"
+checksum = "847e4e027ecc973befbbca936eb5b56969fb9443dd67ce92891628812441645d"
 dependencies = [
  "base64 0.23.1",
  "bevy_app",
@@ -3315,6 +3315,7 @@ dependencies = [
  "crossbeam-channel",
  "crossterm",
  "libc",
+ "percent-encoding",
  "ratatui",
  "rig-core",
  "rig-ecs",

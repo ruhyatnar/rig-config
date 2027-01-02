@@ -34,7 +34,7 @@ pub(crate) fn append_tool_note(outcome: &mut Outcome, note: &str) {
     if trimmed.is_empty() {
         return;
     }
-    let Ok(Answered::ToolResult { result }) = &mut outcome.0 else {
+    let Ok(Answered::ToolResult { result }) = &outcome.0 else {
         return;
     };
     if result.is_error() {
@@ -54,6 +54,12 @@ pub(crate) fn append_tool_note(outcome: &mut Outcome, note: &str) {
             Ok(out) => out,
             Err(_) => return,
         }
+    };
+    let Some(resolution) = outcome.review() else {
+        return;
+    };
+    let Ok(Answered::ToolResult { result }) = &mut resolution.0 else {
+        return;
     };
     let taken = result.clone();
     *result = taken.with_output(updated);

@@ -1,6 +1,6 @@
 # rig-config
 
-Konfigurasi pribadi [rig](https://crates.io/crates/rig) (versi `0.48.0-rc.3`) agar setup yang sama bisa dipasang di komputer lain: model default, plugin aktif, plugin buatan sendiri, skill, dan server MCP.
+Konfigurasi pribadi [rig](https://crates.io/crates/rig) (versi `0.48.0`) agar setup yang sama bisa dipasang di komputer lain: model default, plugin aktif, plugin buatan sendiri, skill, dan server MCP.
 
 Repositori ini bersifat privat: `https://github.com/ruhyatnar/rig-config`.
 
@@ -13,13 +13,13 @@ Repositori ini bersifat privat: `https://github.com/ruhyatnar/rig-config`.
 | `git` | Wajib | Dibutuhkan untuk mengambil/memperbarui repo ini serta mengambil dependensi plugin berbasis git bila diaktifkan (`rig-voice`). Dicek (dan dapat dipasang oleh `install.sh`). |
 | Node.js (`npx`) | Opsional (MCP `codegraph`) | Jika tidak ada, `install.sh` menawarkan pemasangan (interaktif / `--install-deps`) atau memberi peringatan, dan server MCP `codegraph` tidak akan jalan. |
 | `python3` | Opsional (MCP `antislop-contrast`) | Jika tidak ada, `install.sh` menawarkan pemasangan (interaktif / `--install-deps`) atau memberi peringatan, dan server MCP `antislop-contrast` tidak akan jalan. |
-| `sway` (Linux) | Opsional (`rig_hidden_desktop_wayland`) | Dibutuhkan untuk desktop Wayland headless terisolasi (`/desktop`); `firefox` juga dipakai jika membuka browser. `install.sh` menawarkan pemasangan (interaktif / `--install-deps`) atau memberi peringatan di Linux bila `sway` tidak ada. |
+| `sway` (Linux) | Opsional (bila `rig_computer_use::VirtualDesktopPlugin` diaktifkan) | Nonaktif secara default (butuh juga `wayland-devel`/stack GPU Bevy). `install.sh` hanya memeriksa/menawarkan pemasangan di Linux bila `rig_computer_use::VirtualDesktopPlugin` aktif. |
 | `pkg-config` + header ALSA (Linux) | Opsional (bila `rig-voice` diaktifkan) | `rig-voice` nonaktif secara default. Dibutuhkan saat `rig build` hanya jika `rig_voice::VoicePlugin` diaktifkan karena memakai `cpal`/`alsa-sys` (mis. `pkg-config` dan `libasound2-dev` di Debian/Ubuntu, `pkgconf` dan `alsa-lib` di Arch). `install.sh` hanya memeriksa/menawarkan pemasangan di Linux bila `rig-voice` aktif. |
 | PipeWire/PulseAudio (`pactl`) | Opsional (bila `rig-voice` diaktifkan) | Nonaktif secara default; hanya dipakai bila mengaktifkan `rig-voice` dan `echo_cancel`. |
 | GitHub CLI (`gh`) | Opsional | Memudahkan login dan clone repo privat tanpa menyiapkan token manual. |
 | Dependensi skill dokumen (`pdf`, `xlsx`, `docx`, `pptx`) | Opsional (diperlukan untuk skill dokumen) | Dipasang lewat `setup-office.sh`: paket Debian/Ubuntu (`poppler-utils`, `libreoffice-core-nogui`, `libreoffice-writer-nogui`, `libreoffice-calc-nogui`, `libreoffice-impress-nogui`, `pandoc`, `python3-venv`) atau Arch Linux (`poppler`, `libreoffice-fresh`, `pandoc-cli`, `python`), Node.js (`node`/`npm`) untuk `docx` dan `pptxgenjs`, serta paket Python (`pypdf`, `pdfplumber`, `pdf2image`, `reportlab`, `pillow`, `openpyxl`, `python-pptx`, `python-docx`, `defusedxml`, `lxml`). Di macOS atau distro Linux lain, pasang alat sistem manual lalu jalankan `setup-office.sh` (lihat Troubleshooting). |
 
-Build pertama (`cargo install rig --version 0.48.0-rc.3` dan `rig build`) membutuhkan koneksi internet, waktu beberapa menit, serta ruang disk beberapa GB untuk cache kompilasi Rust di `target/`.
+Build pertama (`cargo install rig --version 0.48.0` dan `rig build`) membutuhkan koneksi internet, waktu beberapa menit, serta ruang disk beberapa GB untuk cache kompilasi Rust di `target/`.
 
 ## Instalasi di komputer baru
 
@@ -65,7 +65,7 @@ Build pertama (`cargo install rig --version 0.48.0-rc.3` dan `rig build`) membut
    Skrip `install.sh` melakukan:
    - (Opsional, bila dipilih di mode interaktif atau `--update`) Menjalankan `git pull --ff-only` saat working tree bersih dan memuat ulang `install.sh` bila ada commit baru.
    - Memeriksa dan (bila disetujui di mode interaktif atau `--install-deps`) memasang dependensi wajib/opsional yang hilang via `apt-get` (`apt-get update && apt-get install`), `pacman -S --needed` (tanpa `-Sy` untuk menghindari partial upgrade di Arch), `dnf`, atau `brew`, serta Rust/`cargo` via `rustup`.
-   - Memasang `rig` versi `0.48.0-rc.3` bila belum ada atau lebih lama dari `0.48.0-rc.3` (perbandingan versi mendukung tag prerelease SemVer seperti `-rc.3`). Jika `rig` yang terpasang sudah lebih baru, skrip tidak menurunkannya (di mode interaktif bisa memilih versi lain atau memasang ulang). Untuk memaksa versi tertentu lewat env (termasuk downgrade), jalankan `RIG_VERSION=0.48.0-rc.3 ~/rig-config/install.sh`.
+   - Memasang `rig` versi `0.48.0` bila belum ada atau lebih lama dari `0.48.0` (perbandingan versi mendukung tag prerelease SemVer seperti `-rc.3`). Jika `rig` yang terpasang sudah lebih baru, skrip tidak menurunkannya (di mode interaktif bisa memilih versi lain atau memasang ulang). Untuk memaksa versi tertentu lewat env (termasuk downgrade), jalankan `RIG_VERSION=0.48.0 ~/rig-config/install.sh`.
    - Mencadangkan `settings.toml` dan `mcp.json` lama (bila ada dan dipilih ditimpa) menjadi `*.before-install-<waktu>`.
    - Menyalin `rig-home/settings.toml` (izin `600`, bila ditimpa atau belum ada), `skills/`, `plugins/`, dan `docs/` ke `~/.rig` (atau `$RIG_HOME`), mengecualikan `target/`, `.cargo/`, `.git/`, `__pycache__/`, dan `*.pyc`.
    - Membuat `mcp.json` dari `rig-home/mcp.template.json` dengan mengganti `__RIG_HOME__` ke path sebenarnya (bila ditimpa atau belum ada).
@@ -119,7 +119,7 @@ rig plugin list
 
 Di dalam sesi `rig`:
 
-- `/plugins` untuk melihat plugin aktif, termasuk plugin bawaan yang diaktifkan di `settings.toml` serta plugin tambahan (`claude_compat`, `agent_orchestrator`, `rig-remote-agents`, `rig-workspaces`; sedangkan `rig-voice` nonaktif secara default).
+- `/plugins` untuk melihat plugin aktif, termasuk plugin bawaan yang diaktifkan di `settings.toml` serta plugin tambahan (`claude_compat`, `agent_orchestrator`, `rig-workspaces`; sedangkan `rig-voice` nonaktif secara default).
 - `/mcp` untuk memeriksa status server MCP (`context7`, `codegraph`, `antislop-contrast`).
 - `/model` untuk memastikan model default sesuai (`antigravity/gemini-4-hydrogen-low`).
 
@@ -158,20 +158,20 @@ Di dalam sesi `rig`:
 ### Plugin aktif, plugin tambahan, dan MCP yang disertakan
 
 - **Plugin bawaan tambahan (`[plugins] enable`)**:
-  - `rig_bridge::BridgePlugin`, `rig_acp::AcpPlugin`, `rig_mcp_client::McpPlugin`, `rig_mcp_client::approval::McpApprovalPlugin`
+  - `rig_bridge::BridgePlugin`, `rig_mcp_client::acp::AcpPlugin`, `rig_mcp_client::mcp::McpPlugin`, `rig_mcp_client::approval::McpApprovalPlugin`
   - `rig_basics::subagents::SubagentsPlugin`, `rig_basics::redact::RedactPlugin`, `rig_basics::agent_picker::AgentPickerPlugin`, `rig_basics::approval::ApprovalPlugin`, `rig_basics::preview::PreviewPlugin`, `rig_basics::budget::BudgetPlugin`
   - `rig_basics::telemetry::effect_log::EffectLogPlugin`, `rig_basics::telemetry::diagnostics::DiagnosticsPlugin`
-  - `rig_linear::LinearPlugin`, `rig_watch::WatchPlugin`
-  - Tambahan di konfigurasi `0.48.0-rc.3`: `rig_fold::FoldPlugin`, `rig_basics::sessions::forks::ForksPlugin`, `rig_db_sessions::DbSessionsPlugin`, `rig_devlog::DevlogPlugin`, dan `rig_hidden_desktop_wayland::HiddenDesktopWaylandPlugin`.
-  - (`rig_basics::helpers::HelpersPlugin`, `rig_inspect::InspectPlugin`, dan `rig_steel::SteelPlugin` tidak lagi ada di `[plugins] enable`.)
+  - `rig_linear::linear::LinearPlugin`, `rig_linear::devlog::DevlogPlugin`
+  - `rig_plugins::watch::WatchPlugin`, `rig_plugins::fold::FoldPlugin`
+  - `rig_basics::sessions::forks::ForksPlugin`, `rig_db_sessions::DbSessionsPlugin`
+  - (Di `0.48.0`, `rig_hidden_desktop_wayland::HiddenDesktopWaylandPlugin` digantikan oleh `rig_computer_use::VirtualDesktopPlugin` yang nonaktif secara default karena menarik stack GPU/Wayland dev; `rig-remote-agents` tidak lagi tersedia di `0.48.0`.)
 - **Plugin tambahan (`[[plugins.extra]]`)**:
   - **`claude_compat`** (`plugins/claude_compat`): memuat `GuardPlugin`, `SecurityGuidancePlugin`, dan `LspPlugin`.
 
     `SecurityGuidancePlugin` membutuhkan Claude Code plugin `security-guidance` terpasang (berkas `hooks/security_reminder_hook.py` di `~/.claude/plugins/cache/claude-plugins-official/security-guidance/`), karena skrip tersebut tidak ikut tersalin oleh `export.sh`. Tanpa itu, plugin diam-diam tidak aktif di komputer lain.
-  - **`agent_orchestrator`** (`plugins/agent_orchestrator`): menyediakan tool `orchestrate` (Planner tanpa tool yang langsung menyusun rencana JSON dari brief tugas, worker paralel, Judge/Synthesizer). Batas giliran di `settings.toml` (`planner_turn_limit`, `worker_turn_limit`, `judge_turn_limit`) disetel ke `6`, `20`, dan `8` (sama dengan default kode).
-  - **`rig-remote-agents`** (`version = "=0.48.0-rc.3"`): `rig_remote_agents::RemoteAgentsPlugin` untuk pesan dan laporan turn antar sesi `rig` lewat link daemon lokal.
-  - **`rig-workspaces`** (`version = "=0.48.0-rc.3"`): `rig_workspaces::WorkspacesPlugin` untuk perintah `/workspace` dan pane terminal pseudo-terminal yang menampilkan sesi `rig` lain di dalam TUI.
-  - **`rig-voice`** (`git = "https://github.com/0xPlaygrounds/rig"`, `rev = "v0.48.0-rc.3"`, **nonaktif secara default**): `rig_voice::VoicePlugin` untuk kontrol suara lewat model live (OpenAI Realtime, Gemini Live, atau Grok Voice) melalui `/voice` dan `Ctrl+T`. Dinonaktifkan lewat `[plugins] disable = ["rig_voice::VoicePlugin"]` karena memakai `cpal`/`alsa-sys` (ALSA) sehingga `rig build` tidak memerlukan `pkg-config`/`libasound2-dev`. Untuk mengaktifkannya di Linux, pasang `pkg-config` dan `libasound2-dev`, lalu jalankan `rig plugin enable rig_voice::VoicePlugin` diikuti `rig build` (atau `/reload`).
+  - **`agent_orchestrator`** (`plugins/agent_orchestrator`): menyediakan tool `orchestrate` (Planner tanpa tool yang langsung menyusun rencana JSON dari brief tugas, worker paralel, Judge/Synthesizer). Batas giliran di `settings.toml` (`planner_turn_limit`, `worker_turn_limit`, `judge_turn_limit`) disetel ke `6`, `40`, dan `16`.
+  - **`rig-workspaces`** (`version = "=0.48.0"`): `rig_workspaces::WorkspacesPlugin` untuk perintah `/workspace` dan pane terminal pseudo-terminal yang menampilkan sesi `rig` lain di dalam TUI.
+  - **`rig-voice`** (`git = "https://github.com/0xPlaygrounds/rig"`, `rev = "v0.48.0"`, **nonaktif secara default**): `rig_voice::VoicePlugin` untuk kontrol suara lewat model live (OpenAI Realtime, Gemini Live, atau Grok Voice) melalui `/voice` dan `Ctrl+T`. Dinonaktifkan lewat `[plugins] disable = ["rig_voice::VoicePlugin"]` karena memakai `cpal`/`alsa-sys` (ALSA) sehingga `rig build` tidak memerlukan `pkg-config`/`libasound2-dev`. Untuk mengaktifkannya di Linux, pasang `pkg-config` dan `libasound2-dev`, lalu jalankan `rig plugin enable rig_voice::VoicePlugin` diikuti `rig build` (atau `/reload`).
 - **Server MCP**:
   - `context7` (HTTP: `https://mcp.context7.com/mcp`)
   - `codegraph` (stdio via `npx -y @colbymchenry/codegraph serve --mcp --no-telemetry`)
@@ -241,7 +241,7 @@ Jika sesi `rig` sedang berjalan, jalankan `/reload` agar binary baru aktif.
 | `bin/agy-bridge` | Pembungkus `agy` yang dipasang ke `~/.local/bin/agy-bridge` untuk `[bridge] antigravity`. |
 | `rig-home/settings.toml` | Model default, daftar plugin aktif dan nonaktif default, plugin tambahan, konfigurasi bridge, dan orchestrator. |
 | `rig-home/mcp.template.json` | Template konfigurasi server MCP dengan placeholder `__RIG_HOME__`. |
-| `rig-home/plugins/` | Source code plugin lokal (`claude_compat`, `agent_orchestrator`) tanpa folder `target/`. Plugin `rig-remote-agents` dan `rig-workspaces` diambil Cargo dari crates.io saat `rig build`; `rig-voice` hanya diambil dan dikompilasi bila diaktifkan. |
+| `rig-home/plugins/` | Source code plugin lokal (`claude_compat`, `agent_orchestrator`) tanpa folder `target/`. Plugin `rig-workspaces` diambil Cargo dari crates.io saat `rig build`; `rig-voice` hanya diambil dan dikompilasi bila diaktifkan. |
 | `rig-home/skills/` | Salinan skill lengkap tanpa symlink. |
 | `rig-home/docs/` | Catatan rencana dan spesifikasi plugin. |
 
@@ -258,4 +258,4 @@ Tidak ikut di repositori: `__pycache__/`, `*.pyc`, `*.bak`, `.env`, serta isi ru
 - **`setup-office.sh` melaporkan konflik pada `~/.local/bin/python` atau `~/.node_modules`**: skrip sengaja tidak menimpa berkas atau symlink yang bukan buatannya. Pindahkan/hapus berkas lama bila aman, atau gunakan `NODE_PATH="$RIG_HOME/node-office/node_modules"` dan panggil `$RIG_HOME/venv-office/bin/python` langsung.
 - **Sistem non-Debian/Ubuntu/Arch (macOS atau distro Linux lain)**: pasang `poppler`, `pandoc`, dan `libreoffice` manual (mis. macOS: `brew install poppler pandoc libreoffice`), lalu jalankan `~/rig-config/setup-office.sh` untuk menyiapkan venv Python, paket Node, wrapper, dan symlink. (Di Debian/Ubuntu dan Arch Linux, `setup-office.sh` dapat memasang paket sistem otomatis via `apt-get` atau `pacman`.)
 - **Ingin menghapus efek global `setup-office.sh`**: jalankan `rm -f ~/.local/bin/python ~/.node_modules`, serta opsional `rm -rf ~/.rig/venv-office ~/.rig/node-office`.
-- **Ingin memperbarui versi default `rig` yang dipasang `install.sh`**: ubah `DEFAULT_RIG_VERSION` di `install.sh`, perbarui versi dependensi `rig-*` di `rig-home/plugins/*/Cargo.toml` serta `version` (`rig-remote-agents`, `rig-workspaces`) dan `rev` (`rig-voice`) di `rig-home/settings.toml`, uji dengan `rig build`, lalu commit dan push. Untuk memasang versi tertentu tanpa mengubah skrip, gunakan `RIG_VERSION=<versi> ~/rig-config/install.sh`.
+- **Ingin memperbarui versi default `rig` yang dipasang `install.sh`**: ubah `DEFAULT_RIG_VERSION` di `install.sh`, perbarui versi dependensi `rig-*` di `rig-home/plugins/*/Cargo.toml` serta `version` (`rig-workspaces`) dan `rev` (`rig-voice`) di `rig-home/settings.toml`, uji dengan `rig build`, lalu commit dan push. Untuk memasang versi tertentu tanpa mengubah skrip, gunakan `RIG_VERSION=<versi> ~/rig-config/install.sh`.

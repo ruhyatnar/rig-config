@@ -12,9 +12,9 @@ default = ["tui"]
 tui = ["dep:rig-tui"]
 
 [dependencies]
-rig-harness = "0.48.0-rc.3"
-rig-basics = { version = "0.48.0-rc.3", default-features = false }
-rig-tui = { version = "0.48.0-rc.3", optional = true }
+rig-harness = "0.48.0"
+rig-basics = { version = "0.48.0", default-features = false }
+rig-tui = { version = "0.48.0", optional = true }
 bevy_ecs = { version = "0.20", default-features = false }
 bevy_reflect = { version = "0.20", default-features = false }
 schemars = "1"
@@ -22,5 +22,5 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [dev-dependencies]
-rig-core = { version = "0.48.0-rc.3", features = ["test-utils"] }
-rig-memory = "0.48.0-rc.3"
+rig-core = { version = "0.48.0", features = ["test-utils"] }
+rig-memory = "0.48.0"

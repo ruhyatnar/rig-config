@@ -97,10 +97,13 @@ fn run_until(app: &mut App, wakes: &Receiver<()>, done: impl Fn(&World) -> bool)
 #[derive(Deserialize, JsonSchema)]
 struct DummyArgs {}
 
-fn dummy_ok(called: On<ToolCalled<DummyArgs>>, mut commands: Commands) {
-    commands
-        .entity(called.call)
-        .insert_if_new(Outcome::from(ToolResult::success("ok".into())));
+fn dummy_ok(called: On<ToolCalled<DummyArgs>>, mut calls: Query<&mut Decision, ToolCalls>) {
+    if let Ok(mut decision) = calls.get_mut(called.call) {
+        decision.decide(
+            Decider::plugin("test"),
+            Resolution::from(ToolResult::success("ok".into())),
+        );
+    }
 }
 
 fn register_workspace_tools(app: &mut App) {
@@ -681,7 +684,7 @@ fn cancelling_job_retires_running_helpers_and_cancels_pending_spawns() {
         .entity_mut(call)
         .get_mut::<Decision>()
         .expect("call has Decision")
-        .decide(Decider::Person, Outcome::refused("cancelled by user"));
+        .decide(Decider::Person, Resolution::refused("cancelled by user"));
 
     run_until(&mut app, &wakes, |world| {
         world
@@ -1204,7 +1207,7 @@ fn mid_pipeline_worker_and_judge_spawn_failures_settle_cleanly_and_retire_leaks(
         ) {
             for (spawn, mut decision) in &mut reqs {
                 if spawn.role == HelperRole::Worker(1) {
-                    decision.decide(Decider::plugin("test"), Outcome::refused("worker 1 blocked"));
+                    decision.decide(Decider::plugin("test"), Resolution::refused("worker 1 blocked"));
                 }
             }
         }
@@ -1279,7 +1282,7 @@ fn mid_pipeline_worker_and_judge_spawn_failures_settle_cleanly_and_retire_leaks(
         fn refuse_judge(mut reqs: Query<(&OrchestratorSpawn, &mut Decision), ReadyToStart>) {
             for (spawn, mut decision) in &mut reqs {
                 if spawn.role == HelperRole::Judge {
-                    decision.decide(Decider::plugin("test"), Outcome::refused("judge spawn blocked"));
+                    decision.decide(Decider::plugin("test"), Resolution::refused("judge spawn blocked"));
                 }
             }
         }
@@ -1341,8 +1344,10 @@ fn mid_pipeline_worker_and_judge_spawn_failures_settle_cleanly_and_retire_leaks(
             mut reqs: Query<(&OrchestratorSpawn, &SpawnedAgent, &mut Outcome), ReadyToSettle>,
         ) {
             for (spawn, _, mut outcome) in &mut reqs {
-                if spawn.role == HelperRole::Worker(0) {
-                    *outcome = Outcome::refused("rejected in review");
+                if spawn.role == HelperRole::Worker(0)
+                    && let Some(res) = outcome.review()
+                {
+                    *res = Resolution::refused("rejected in review");
                 }
             }
         }
@@ -1546,7 +1551,7 @@ fn cancelling_job_before_spawn_request_settles_retires_in_flight_spawned_agent()
             return;
         };
         if let Ok(mut decision) = calls.get_mut(spawn.job) {
-            decision.decide(Decider::Person, Outcome::refused("cancelled mid-spawn"));
+            decision.decide(Decider::Person, Resolution::refused("cancelled mid-spawn"));
         }
     }
 

@@ -251,7 +251,7 @@ impl OrchestrationJob {
         result: Result<String, String>,
         tool_sets: &ToolSets,
         commands: &mut Commands,
-    ) -> Option<Outcome> {
+    ) -> Option<Resolution> {
         if self.finished {
             return None;
         }
@@ -259,7 +259,7 @@ impl OrchestrationJob {
             HelperRole::Planner => match result {
                 Err(why) => {
                     self.finished = true;
-                    Some(Outcome::refused(format!("Planner failed: {why}")))
+                    Some(Resolution::refused(format!("Planner failed: {why}")))
                 }
                 Ok(raw) => {
                     let parsed = plan::parse_plan(
@@ -303,7 +303,7 @@ impl OrchestrationJob {
                     None
                 } else {
                     self.finished = true;
-                    Some(Outcome::refused(format!(
+                    Some(Resolution::refused(format!(
                         "All orchestrated workers failed ({}).",
                         plan::format_worker_tally(&self.results)
                     )))
@@ -326,7 +326,7 @@ impl OrchestrationJob {
                         self.max_worker_output_bytes,
                     ),
                 };
-                Some(Outcome::from(ToolResult::success(rendered.into())))
+                Some(Resolution::from(ToolResult::success(rendered.into())))
             }
         }
     }
@@ -484,7 +484,7 @@ fn on_orchestrate(
         if let Ok(mut decision) = calls.get_mut(call) {
             decision.decide(
                 Decider::plugin(PLUGIN_NAME),
-                Outcome::refused(
+                Resolution::refused(
                     "`orchestrate` is only available to root agents, not spawned subagents.",
                 ),
             );
@@ -497,7 +497,7 @@ fn on_orchestrate(
         if let Ok(mut decision) = calls.get_mut(call) {
             decision.decide(
                 Decider::plugin(PLUGIN_NAME),
-                Outcome::refused(
+                Resolution::refused(
                     "`task` is empty. Provide a complete, self-contained task description.",
                 ),
             );

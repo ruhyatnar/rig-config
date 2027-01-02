@@ -95,7 +95,7 @@ fn gate_tools(mut calls: GateCallQuery<'_, '_>, mut commands: Commands) {
             {
                 decision.decide(
                     Decider::plugin(PLUGIN_NAME),
-                    Outcome::refused(format!("Akses berkas rahasia diblokir: {path}")),
+                    Resolution::refused(format!("Akses berkas rahasia diblokir: {path}")),
                 );
             }
         } else if tool_name == "shell"

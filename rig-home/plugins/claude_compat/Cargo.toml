@@ -16,8 +16,8 @@ publish = false
 # its default `tui` feature builds rig-tui. The agent builds every plugin
 # with its own rig crates. A Bevy crate, such as `bevy` for a window, takes
 # "0.20" too: cargo builds it with the agent's Bevy.
-rig-harness = "0.48.0-rc.3"
-rig-basics = { version = "0.48.0-rc.3", default-features = false }
+rig-harness = "0.48.0"
+rig-basics = { version = "0.48.0", default-features = false }
 # Bevy's derives (`Component`, `Resource`, `Message`, `SystemSet`, `Reflect`)
 # name the crate they expand to from this file, so those are direct dependencies.
 bevy_ecs = { version = "0.20", default-features = false }

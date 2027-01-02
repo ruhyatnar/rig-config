@@ -93,7 +93,7 @@ else
   INTERACTIVE=0
 fi
 
-DEFAULT_RIG_VERSION="0.48.0-rc.3"
+DEFAULT_RIG_VERSION="0.48.0"
 PINNED_RIG_VERSION="${RIG_VERSION:-}"
 TARGET_VERSION="${PINNED_RIG_VERSION:-$DEFAULT_RIG_VERSION}"
 REPO="$(cd "$(dirname "$0")" && pwd)"
@@ -411,7 +411,9 @@ command -v git >/dev/null || add_req_dep git "git (repo & dependensi plugin git)
 command -v npx >/dev/null || add_opt_dep npx "npx/Node.js (MCP codegraph & skill dokumen)"
 command -v python3 >/dev/null || add_opt_dep python3 "python3 (MCP antislop-contrast & skill dokumen)"
 if [ "$(uname -s)" = "Linux" ]; then
-  command -v sway >/dev/null || add_opt_dep sway "sway (plugin rig_hidden_desktop_wayland)"
+  if grep -q '"rig_computer_use::VirtualDesktopPlugin"' "$SRC/settings.toml" && ! plugin_disabled "rig_computer_use::VirtualDesktopPlugin"; then
+    command -v sway >/dev/null || add_opt_dep sway "sway (plugin rig_computer_use::VirtualDesktopPlugin)"
+  fi
   if grep -q '"rig_voice::VoicePlugin"' "$SRC/settings.toml" && ! plugin_disabled "rig_voice::VoicePlugin"; then
     if ! command -v pkg-config >/dev/null || ! pkg-config --exists alsa 2>/dev/null; then
       add_opt_dep alsa "pkg-config + header ALSA (build rig-voice)"
