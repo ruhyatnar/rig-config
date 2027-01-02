@@ -9,12 +9,8 @@ use rig_harness::host::session::SessionPaths;
 use rig_harness::prelude::*;
 use serde_json::{Value, json};
 
-use crate::{append_tool_note, resolve_path};
-
-/// Review system set for [`SecurityGuidancePlugin`], ordered before
-/// [`crate::LspReviewSystems`].
-#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct SecurityGuidanceSystems;
+pub use crate::common::SecurityGuidanceSystems;
+use crate::common::{append_tool_note, resolve_path};
 
 /// Runs installed `security-guidance` pattern warnings on `edit`/`write` and
 /// key scanning / commit review on `shell` `git commit`/`git push`.

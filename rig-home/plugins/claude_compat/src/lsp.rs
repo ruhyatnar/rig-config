@@ -16,7 +16,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::{SecurityGuidanceSystems, append_tool_note, resolve_path};
+use crate::common::{SecurityGuidanceSystems, append_tool_note, resolve_path};
 
 /// Review system set for [`LspPlugin`], ordered after [`SecurityGuidanceSystems`].
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -182,10 +182,6 @@ const TS_SERVERS: &[ServerCandidate] = &[
     },
 ];
 
-fn single_server(server: &'static ServerCandidate) -> &'static [ServerCandidate] {
-    std::slice::from_ref(server)
-}
-
 const RUST_SERVER: ServerCandidate = ServerCandidate {
     name: "rust-analyzer",
     binary: "rust-analyzer",
@@ -242,108 +238,164 @@ const LUA_SERVER: ServerCandidate = ServerCandidate {
     args: &[],
 };
 
-fn language_for_path(path: &Path) -> Option<LanguageSpec> {
-    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
-    let spec = match ext.as_str() {
-        "rs" => LanguageSpec {
+struct LanguageEntry {
+    extensions: &'static [&'static str],
+    spec: LanguageSpec,
+}
+
+const LANGUAGE_TABLE: &[LanguageEntry] = &[
+    LanguageEntry {
+        extensions: &["rs"],
+        spec: LanguageSpec {
             server_key: "rust-analyzer",
             language_id: "rust",
-            servers: single_server(&RUST_SERVER),
+            servers: &[RUST_SERVER],
             root_markers: &["Cargo.toml"],
         },
-        "ts" | "mts" | "cts" => LanguageSpec {
+    },
+    LanguageEntry {
+        extensions: &["ts", "mts", "cts"],
+        spec: LanguageSpec {
             server_key: "typescript-language-server",
             language_id: "typescript",
             servers: TS_SERVERS,
             root_markers: &["tsconfig.json", "package.json"],
         },
-        "tsx" => LanguageSpec {
+    },
+    LanguageEntry {
+        extensions: &["tsx"],
+        spec: LanguageSpec {
             server_key: "typescript-language-server",
             language_id: "typescriptreact",
             servers: TS_SERVERS,
             root_markers: &["tsconfig.json", "package.json"],
         },
-        "js" | "mjs" | "cjs" => LanguageSpec {
+    },
+    LanguageEntry {
+        extensions: &["js", "mjs", "cjs"],
+        spec: LanguageSpec {
             server_key: "typescript-language-server",
             language_id: "javascript",
             servers: TS_SERVERS,
             root_markers: &["tsconfig.json", "jsconfig.json", "package.json"],
         },
-        "jsx" => LanguageSpec {
+    },
+    LanguageEntry {
+        extensions: &["jsx"],
+        spec: LanguageSpec {
             server_key: "typescript-language-server",
             language_id: "javascriptreact",
             servers: TS_SERVERS,
             root_markers: &["tsconfig.json", "jsconfig.json", "package.json"],
         },
-        "py" => LanguageSpec {
+    },
+    LanguageEntry {
+        extensions: &["py"],
+        spec: LanguageSpec {
             server_key: "pyright-langserver",
             language_id: "python",
-            servers: single_server(&PYRIGHT_SERVER),
+            servers: &[PYRIGHT_SERVER],
             root_markers: &["pyrightconfig.json", "pyproject.toml", "setup.py"],
         },
-        "go" => LanguageSpec {
+    },
+    LanguageEntry {
+        extensions: &["go"],
+        spec: LanguageSpec {
             server_key: "gopls",
             language_id: "go",
-            servers: single_server(&GOPLS_SERVER),
+            servers: &[GOPLS_SERVER],
             root_markers: &["go.mod"],
         },
-        "c" | "h" => LanguageSpec {
+    },
+    LanguageEntry {
+        extensions: &["c", "h"],
+        spec: LanguageSpec {
             server_key: "clangd",
             language_id: "c",
-            servers: single_server(&CLANGD_SERVER),
+            servers: &[CLANGD_SERVER],
             root_markers: &["compile_commands.json", "CMakeLists.txt"],
         },
-        "cpp" | "cc" | "cxx" | "hpp" => LanguageSpec {
+    },
+    LanguageEntry {
+        extensions: &["cpp", "cc", "cxx", "hpp"],
+        spec: LanguageSpec {
             server_key: "clangd",
             language_id: "cpp",
-            servers: single_server(&CLANGD_SERVER),
+            servers: &[CLANGD_SERVER],
             root_markers: &["compile_commands.json", "CMakeLists.txt"],
         },
-        "php" => LanguageSpec {
+    },
+    LanguageEntry {
+        extensions: &["php"],
+        spec: LanguageSpec {
             server_key: "intelephense",
             language_id: "php",
-            servers: single_server(&INTELEPHENSE_SERVER),
+            servers: &[INTELEPHENSE_SERVER],
             root_markers: &["composer.json"],
         },
-        "java" => LanguageSpec {
+    },
+    LanguageEntry {
+        extensions: &["java"],
+        spec: LanguageSpec {
             server_key: "jdtls",
             language_id: "java",
-            servers: single_server(&JDTLS_SERVER),
+            servers: &[JDTLS_SERVER],
             root_markers: &["pom.xml", "build.gradle", "build.gradle.kts"],
         },
-        "kt" | "kts" => LanguageSpec {
+    },
+    LanguageEntry {
+        extensions: &["kt", "kts"],
+        spec: LanguageSpec {
             server_key: "kotlin-lsp",
             language_id: "kotlin",
-            servers: single_server(&KOTLIN_SERVER),
+            servers: &[KOTLIN_SERVER],
             root_markers: &["build.gradle.kts", "build.gradle", "pom.xml"],
         },
-        "cs" => LanguageSpec {
+    },
+    LanguageEntry {
+        extensions: &["cs"],
+        spec: LanguageSpec {
             server_key: "csharp-ls",
             language_id: "csharp",
-            servers: single_server(&CSHARP_SERVER),
+            servers: &[CSHARP_SERVER],
             root_markers: &[],
         },
-        "rb" => LanguageSpec {
+    },
+    LanguageEntry {
+        extensions: &["rb"],
+        spec: LanguageSpec {
             server_key: "ruby-lsp",
             language_id: "ruby",
-            servers: single_server(&RUBY_SERVER),
+            servers: &[RUBY_SERVER],
             root_markers: &["Gemfile"],
         },
-        "swift" => LanguageSpec {
+    },
+    LanguageEntry {
+        extensions: &["swift"],
+        spec: LanguageSpec {
             server_key: "sourcekit-lsp",
             language_id: "swift",
-            servers: single_server(&SOURCEKIT_SERVER),
+            servers: &[SOURCEKIT_SERVER],
             root_markers: &["Package.swift"],
         },
-        "lua" => LanguageSpec {
+    },
+    LanguageEntry {
+        extensions: &["lua"],
+        spec: LanguageSpec {
             server_key: "lua-language-server",
             language_id: "lua",
-            servers: single_server(&LUA_SERVER),
+            servers: &[LUA_SERVER],
             root_markers: &[".luarc.json"],
         },
-        _ => return None,
-    };
-    Some(spec)
+    },
+];
+
+fn language_for_path(path: &Path) -> Option<LanguageSpec> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    LANGUAGE_TABLE
+        .iter()
+        .find(|entry| entry.extensions.contains(&ext.as_str()))
+        .map(|entry| entry.spec)
 }
 
 /// Finds the nearest directory containing one of `markers` between `file` and `fallback_root`.
@@ -371,34 +423,40 @@ fn resolve_server_command(binary: &str, extra_args: &[&str]) -> Option<(PathBuf,
     if let Some(found) = find_on_path(binary) {
         return Some(wrap_js_if_needed(found, extra_args));
     }
-    if let Some(home) = std::env::home_dir() {
-        for dir in [home.join(".cargo/bin"), home.join(".local/bin")] {
-            let cand = dir.join(binary);
-            if is_executable(&cand) {
-                return Some(wrap_js_if_needed(cand, extra_args));
-            }
+    let home = std::env::home_dir()?;
+    for dir in [home.join(".cargo/bin"), home.join(".local/bin")] {
+        let cand = dir.join(binary);
+        if is_executable(&cand) {
+            return Some(wrap_js_if_needed(cand, extra_args));
         }
-        // Check permanent fnm node installations (descending version sort).
-        let fnm_dir = home.join(".local/share/fnm/node-versions");
-        if let Ok(entries) = std::fs::read_dir(fnm_dir) {
-            let mut dirs: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
-            dirs.sort();
-            for ver_dir in dirs.into_iter().rev() {
-                let bin_dir = ver_dir.join("installation/bin");
-                let cand = bin_dir.join(binary);
-                if is_executable(&cand) {
-                    let node = bin_dir.join("node");
-                    let real = cand.canonicalize().unwrap_or(cand);
-                    if is_node_script(&real) && is_executable(&node) {
-                        let mut args = vec![real.display().to_string()];
-                        args.extend(extra_args.iter().map(|s| (*s).to_owned()));
-                        return Some((node, args));
-                    }
-                    let args = extra_args.iter().map(|s| (*s).to_owned()).collect();
-                    return Some((real, args));
-                }
-            }
+    }
+    find_fnm_binary(&home, binary, extra_args)
+}
+
+/// Checks permanent fnm node installations in descending version order.
+fn find_fnm_binary(
+    home: &Path,
+    binary: &str,
+    extra_args: &[&str],
+) -> Option<(PathBuf, Vec<String>)> {
+    let entries = std::fs::read_dir(home.join(".local/share/fnm/node-versions")).ok()?;
+    let mut dirs: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    dirs.sort();
+    for ver_dir in dirs.into_iter().rev() {
+        let bin_dir = ver_dir.join("installation/bin");
+        let cand = bin_dir.join(binary);
+        if !is_executable(&cand) {
+            continue;
         }
+        let node = bin_dir.join("node");
+        let real = cand.canonicalize().unwrap_or(cand);
+        if is_node_script(&real) && is_executable(&node) {
+            let mut args = vec![real.display().to_string()];
+            args.extend(extra_args.iter().map(|s| (*s).to_owned()));
+            return Some((node, args));
+        }
+        let args = extra_args.iter().map(|s| (*s).to_owned()).collect();
+        return Some((real, args));
     }
     None
 }
@@ -717,6 +775,186 @@ impl LspSession {
         write_lsp_message(&mut *stdin, msg)
     }
 
+    fn send_document_sync(
+        &self,
+        uri: &str,
+        language_id: &str,
+        text: &str,
+        next_ver: i64,
+    ) -> Result<(), String> {
+        let sync_msg = if next_ver == 1 {
+            json!({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {
+                    "textDocument": {
+                        "uri": uri,
+                        "languageId": language_id,
+                        "version": 1,
+                        "text": text,
+                    }
+                }
+            })
+        } else {
+            json!({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didChange",
+                "params": {
+                    "textDocument": {
+                        "uri": uri,
+                        "version": next_ver,
+                    },
+                    "contentChanges": [{ "text": text }]
+                }
+            })
+        };
+        self.send(&sync_msg)?;
+        self.send(&json!({
+            "jsonrpc": "2.0",
+            "method": "textDocument/didSave",
+            "params": {
+                "textDocument": { "uri": uri },
+                "text": text,
+            }
+        }))
+    }
+
+    fn wait_pull_diagnostics(
+        &self,
+        uri: &str,
+        deadline: Instant,
+    ) -> Result<(bool, Vec<DiagnosticEntry>), String> {
+        let req_id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        self.send(&json!({
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "method": "textDocument/diagnostic",
+            "params": { "textDocument": { "uri": uri } }
+        }))?;
+
+        let (lock, cvar) = &*self.state;
+        let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        while !guard.dead && !guard.pull_responses.contains_key(&req_id) {
+            let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            let (next, res) = cvar
+                .wait_timeout(guard, rem)
+                .unwrap_or_else(|e| e.into_inner());
+            guard = next;
+            if res.timed_out() {
+                break;
+            }
+        }
+
+        let cached = |g: &SharedState| {
+            g.diagnostics
+                .get(uri)
+                .map(|(_, d)| d.clone())
+                .unwrap_or_default()
+        };
+        match guard.pull_responses.remove(&req_id) {
+            Some(PullResponse::Full(entries)) => {
+                let next_rev = guard
+                    .diagnostics
+                    .get(uri)
+                    .map(|(rev, _)| rev + 1)
+                    .unwrap_or(1);
+                guard
+                    .diagnostics
+                    .insert(uri.to_owned(), (next_rev, entries.clone()));
+                Ok((true, entries))
+            }
+            Some(PullResponse::Unchanged) => Ok((true, cached(&guard))),
+            Some(PullResponse::Error(err)) => {
+                Err(format!("`{}` diagnostics failed: {err}", self.server_name))
+            }
+            None => Ok((false, cached(&guard))),
+        }
+    }
+
+    fn wait_push_diagnostics(
+        &self,
+        uri: &str,
+        before_rev: u64,
+        deadline: Instant,
+    ) -> (bool, Vec<DiagnosticEntry>) {
+        let (lock, cvar) = &*self.state;
+        let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        while !guard.dead {
+            if guard
+                .diagnostics
+                .get(uri)
+                .is_some_and(|(rev, _)| *rev > before_rev)
+            {
+                break;
+            }
+            let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            let (next, res) = cvar
+                .wait_timeout(guard, rem)
+                .unwrap_or_else(|e| e.into_inner());
+            guard = next;
+            if res.timed_out() {
+                break;
+            }
+        }
+
+        let fresh = guard
+            .diagnostics
+            .get(uri)
+            .is_some_and(|(rev, _)| *rev > before_rev);
+        let cached = guard
+            .diagnostics
+            .get(uri)
+            .map(|(_, d)| d.clone())
+            .unwrap_or_default();
+        (fresh, cached)
+    }
+
+    fn format_diagnostics(
+        &self,
+        file: &Path,
+        diags: &[DiagnosticEntry],
+        got_fresh: bool,
+        explicit: bool,
+        wait: Duration,
+    ) -> Option<String> {
+        let important: Vec<&DiagnosticEntry> = diags.iter().filter(|d| d.severity <= 2).collect();
+        if important.is_empty() {
+            if explicit && !got_fresh {
+                return Some(format!(
+                    "LSP ({}) is still indexing {}; no diagnostics received within {}s yet.",
+                    self.server_name,
+                    file.display(),
+                    wait.as_secs()
+                ));
+            }
+            return None;
+        }
+
+        let mut lines = vec![format!(
+            "LSP diagnostics ({}) for {}:",
+            self.server_name,
+            file.display()
+        )];
+        for d in important.iter().take(20) {
+            let sev = if d.severity == 1 { "error" } else { "warning" };
+            let src = d
+                .source
+                .as_deref()
+                .map(|s| format!(" [{s}]"))
+                .unwrap_or_default();
+            let msg = d.message.lines().next().unwrap_or("").trim();
+            lines.push(format!("  {}:{}: {sev}{src}: {msg}", d.line, d.col));
+        }
+        if important.len() > 20 {
+            lines.push(format!("  ... and {} more", important.len() - 20));
+        }
+        Some(lines.join("\n"))
+    }
+
     fn check_file(
         &self,
         file: &Path,
@@ -748,168 +986,16 @@ impl LspSession {
             *entry
         };
 
-        if next_ver == 1 {
-            self.send(&json!({
-                "jsonrpc": "2.0",
-                "method": "textDocument/didOpen",
-                "params": {
-                    "textDocument": {
-                        "uri": uri,
-                        "languageId": language_id,
-                        "version": 1,
-                        "text": text,
-                    }
-                }
-            }))?;
-        } else {
-            self.send(&json!({
-                "jsonrpc": "2.0",
-                "method": "textDocument/didChange",
-                "params": {
-                    "textDocument": {
-                        "uri": uri,
-                        "version": next_ver,
-                    },
-                    "contentChanges": [{ "text": text }]
-                }
-            }))?;
-        }
-        self.send(&json!({
-            "jsonrpc": "2.0",
-            "method": "textDocument/didSave",
-            "params": {
-                "textDocument": { "uri": uri },
-                "text": text,
-            }
-        }))?;
+        self.send_document_sync(&uri, language_id, &text, next_ver)?;
 
         let deadline = Instant::now() + wait;
         let (got_fresh, diags) = if supports_pull {
-            let req_id = self.next_id.fetch_add(1, Ordering::Relaxed);
-            self.send(&json!({
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "method": "textDocument/diagnostic",
-                "params": {
-                    "textDocument": { "uri": uri }
-                }
-            }))?;
-
-            let (lock, cvar) = &*self.state;
-            let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-            while !guard.dead && !guard.pull_responses.contains_key(&req_id) {
-                let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
-                    break;
-                };
-                let (next, res) = cvar
-                    .wait_timeout(guard, rem)
-                    .unwrap_or_else(|e| e.into_inner());
-                guard = next;
-                if res.timed_out() {
-                    break;
-                }
-            }
-
-            match guard.pull_responses.remove(&req_id) {
-                Some(PullResponse::Full(entries)) => {
-                    let next_rev = guard
-                        .diagnostics
-                        .get(&uri)
-                        .map(|(rev, _)| rev + 1)
-                        .unwrap_or(1);
-                    guard
-                        .diagnostics
-                        .insert(uri.clone(), (next_rev, entries.clone()));
-                    (true, entries)
-                }
-                Some(PullResponse::Unchanged) => {
-                    let cached = guard
-                        .diagnostics
-                        .get(&uri)
-                        .map(|(_, d)| d.clone())
-                        .unwrap_or_default();
-                    (true, cached)
-                }
-                Some(PullResponse::Error(err)) => {
-                    return Err(format!("`{}` diagnostics failed: {err}", self.server_name));
-                }
-                None => {
-                    let cached = guard
-                        .diagnostics
-                        .get(&uri)
-                        .map(|(_, d)| d.clone())
-                        .unwrap_or_default();
-                    (false, cached)
-                }
-            }
+            self.wait_pull_diagnostics(&uri, deadline)?
         } else {
-            let (lock, cvar) = &*self.state;
-            let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-            while !guard.dead {
-                let current_rev = guard
-                    .diagnostics
-                    .get(&uri)
-                    .map(|(rev, _)| *rev)
-                    .unwrap_or(0);
-                if current_rev > before_rev {
-                    break;
-                }
-                let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
-                    break;
-                };
-                let (next, res) = cvar
-                    .wait_timeout(guard, rem)
-                    .unwrap_or_else(|e| e.into_inner());
-                guard = next;
-                if res.timed_out() {
-                    break;
-                }
-            }
-
-            let fresh = guard
-                .diagnostics
-                .get(&uri)
-                .is_some_and(|(rev, _)| *rev > before_rev);
-            let cached = guard
-                .diagnostics
-                .get(&uri)
-                .map(|(_, d)| d.clone())
-                .unwrap_or_default();
-            (fresh, cached)
+            self.wait_push_diagnostics(&uri, before_rev, deadline)
         };
 
-        let important: Vec<&DiagnosticEntry> = diags.iter().filter(|d| d.severity <= 2).collect();
-        if important.is_empty() {
-            if explicit && !got_fresh {
-                return Ok(Some(format!(
-                    "LSP ({}) is still indexing {}; no diagnostics received within {}s yet.",
-                    self.server_name,
-                    file.display(),
-                    wait.as_secs()
-                )));
-            }
-            return Ok(None);
-        }
-
-        let mut lines = vec![format!(
-            "LSP diagnostics ({}) for {}:",
-            self.server_name,
-            file.display()
-        )];
-        for d in important.iter().take(20) {
-            let sev = if d.severity == 1 { "error" } else { "warning" };
-            let src = d
-                .source
-                .as_deref()
-                .map(|s| format!(" [{s}]"))
-                .unwrap_or_default();
-            let msg = d.message.lines().next().unwrap_or("").trim();
-            lines.push(format!("  {}:{}: {sev}{src}: {msg}", d.line, d.col));
-        }
-        if important.len() > 20 {
-            lines.push(format!("  ... and {} more", important.len() - 20));
-        }
-        Ok(Some(lines.join("\n")))
+        Ok(self.format_diagnostics(file, &diags, got_fresh, explicit, wait))
     }
 
     fn shutdown(&self) {
@@ -957,6 +1043,102 @@ fn read_lsp_message<R: BufRead>(reader: &mut R) -> Option<Value> {
     serde_json::from_slice(&buf).ok()
 }
 
+fn error_message(err: &Value) -> String {
+    err.get("message")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .unwrap_or_else(|| err.to_string())
+}
+
+fn handle_init_response(msg: &Value, state: &(Mutex<SharedState>, Condvar)) {
+    let (lock, cvar) = state;
+    let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(err) = msg.get("error") {
+        guard.init_error = Some(error_message(err));
+    } else {
+        guard.supports_pull_diagnostics = msg
+            .pointer("/result/capabilities/diagnosticProvider")
+            .is_some_and(|v| !v.is_null() && v != &Value::Bool(false));
+        guard.initialized = true;
+    }
+    cvar.notify_all();
+}
+
+fn handle_pull_response(req_id: u64, msg: &Value, state: &(Mutex<SharedState>, Condvar)) {
+    let response = if let Some(err) = msg.get("error") {
+        PullResponse::Error(error_message(err))
+    } else if msg.pointer("/result/kind").and_then(Value::as_str) == Some("unchanged") {
+        PullResponse::Unchanged
+    } else {
+        let entries = parse_diagnostics(msg.pointer("/result/items").and_then(Value::as_array));
+        PullResponse::Full(entries)
+    };
+    let (lock, cvar) = state;
+    let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    guard.pull_responses.insert(req_id, response);
+    cvar.notify_all();
+}
+
+// Reply to server-initiated requests so servers like pyright/tsserver/rust-analyzer
+// do not stall waiting for client responses.
+fn handle_server_request(req_id: &Value, req_method: &str, msg: &Value, stdin: &Mutex<ChildStdin>) {
+    let result = if req_method == "workspace/configuration" {
+        let count = msg
+            .pointer("/params/items")
+            .and_then(|v| v.as_array())
+            .map(|a| a.len())
+            .unwrap_or(1);
+        Value::Array(vec![json!({}); count])
+    } else {
+        Value::Null
+    };
+    let reply = json!({
+        "jsonrpc": "2.0",
+        "id": req_id,
+        "result": result,
+    });
+    if let Ok(mut out) = stdin.lock() {
+        let _ = write_lsp_message(&mut *out, &reply);
+    }
+}
+
+fn handle_publish_diagnostics(msg: &Value, state: &(Mutex<SharedState>, Condvar)) {
+    let Some(params) = msg.get("params") else {
+        return;
+    };
+    let Some(uri) = params.get("uri").and_then(|u| u.as_str()) else {
+        return;
+    };
+    let entries = parse_diagnostics(params.get("diagnostics").and_then(Value::as_array));
+    let (lock, cvar) = state;
+    let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    let next_rev = guard
+        .diagnostics
+        .get(uri)
+        .map(|(rev, _)| rev + 1)
+        .unwrap_or(1);
+    guard
+        .diagnostics
+        .insert(uri.to_owned(), (next_rev, entries));
+    cvar.notify_all();
+}
+
+fn dispatch_lsp_message(msg: &Value, stdin: &Mutex<ChildStdin>, state: &(Mutex<SharedState>, Condvar)) {
+    let id = msg.get("id");
+    let method = msg.get("method").and_then(Value::as_str);
+    match (id, method) {
+        (Some(req_id), None) if req_id == &json!(1) => handle_init_response(msg, state),
+        (Some(req_id), None) => {
+            if let Some(num) = req_id.as_u64().filter(|&n| n >= 2) {
+                handle_pull_response(num, msg, state);
+            }
+        }
+        (Some(req_id), Some(req_method)) => handle_server_request(req_id, req_method, msg, stdin),
+        (None, Some("textDocument/publishDiagnostics")) => handle_publish_diagnostics(msg, state),
+        _ => {}
+    }
+}
+
 fn reader_loop(
     stdout: std::process::ChildStdout,
     stdin: Arc<Mutex<ChildStdin>>,
@@ -964,96 +1146,7 @@ fn reader_loop(
 ) {
     let mut reader = BufReader::new(stdout);
     while let Some(msg) = read_lsp_message(&mut reader) {
-        let id = msg.get("id");
-        let method = msg.get("method").and_then(|m| m.as_str());
-
-        if id == Some(&json!(1)) && method.is_none() {
-            let (lock, cvar) = &*state;
-            let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(err) = msg.get("error") {
-                let message = err
-                    .get("message")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| err.to_string());
-                guard.init_error = Some(message);
-            } else {
-                guard.supports_pull_diagnostics = msg
-                    .pointer("/result/capabilities/diagnosticProvider")
-                    .is_some_and(|v| !v.is_null() && v != &Value::Bool(false));
-                guard.initialized = true;
-            }
-            cvar.notify_all();
-            continue;
-        }
-
-        if let Some(req_id) = id.and_then(Value::as_u64)
-            && req_id >= 2
-            && method.is_none()
-        {
-            let response = if let Some(err) = msg.get("error") {
-                let message = err
-                    .get("message")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| err.to_string());
-                PullResponse::Error(message)
-            } else if msg.pointer("/result/kind").and_then(Value::as_str) == Some("unchanged") {
-                PullResponse::Unchanged
-            } else {
-                let entries =
-                    parse_diagnostics(msg.pointer("/result/items").and_then(Value::as_array));
-                PullResponse::Full(entries)
-            };
-            let (lock, cvar) = &*state;
-            let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-            guard.pull_responses.insert(req_id, response);
-            cvar.notify_all();
-            continue;
-        }
-
-        // Reply to server-initiated requests so servers like pyright/tsserver/rust-analyzer
-        // do not stall waiting for client responses.
-        if let (Some(req_id), Some(req_method)) = (id, method) {
-            let result = if req_method == "workspace/configuration" {
-                let count = msg
-                    .pointer("/params/items")
-                    .and_then(|v| v.as_array())
-                    .map(|a| a.len())
-                    .unwrap_or(1);
-                Value::Array(vec![json!({}); count])
-            } else {
-                Value::Null
-            };
-            let reply = json!({
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": result,
-            });
-            if let Ok(mut out) = stdin.lock() {
-                let _ = write_lsp_message(&mut *out, &reply);
-            }
-            continue;
-        }
-
-        if method == Some("textDocument/publishDiagnostics")
-            && let Some(params) = msg.get("params")
-            && let Some(uri) = params.get("uri").and_then(|u| u.as_str())
-        {
-            let entries = parse_diagnostics(params.get("diagnostics").and_then(Value::as_array));
-
-            let (lock, cvar) = &*state;
-            let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-            let next_rev = guard
-                .diagnostics
-                .get(uri)
-                .map(|(rev, _)| rev + 1)
-                .unwrap_or(1);
-            guard
-                .diagnostics
-                .insert(uri.to_owned(), (next_rev, entries));
-            cvar.notify_all();
-        }
+        dispatch_lsp_message(&msg, &stdin, &state);
     }
 
     let (lock, cvar) = &*state;

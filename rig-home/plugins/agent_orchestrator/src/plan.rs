@@ -315,33 +315,23 @@ pub fn extract_json_object(input: &str) -> Option<&str> {
     let mut escape = false;
 
     for (idx, ch) in input.char_indices() {
-        if in_string {
-            if escape {
-                escape = false;
-            } else if ch == '\\' {
-                escape = true;
-            } else if ch == '"' {
-                in_string = false;
-            }
-            continue;
-        }
-
-        match ch {
-            '"' if start.is_some() => in_string = true,
-            '{' => {
-                if start.is_none() {
-                    start = Some(idx);
-                }
+        match (in_string, escape, ch) {
+            (true, true, _) => escape = false,
+            (true, false, '\\') => escape = true,
+            (true, false, '"') => in_string = false,
+            (true, false, _) => {}
+            (false, _, '"') if start.is_some() => in_string = true,
+            (false, _, '{') => {
+                start.get_or_insert(idx);
                 depth += 1;
             }
-            '}' if start.is_some() => {
+            (false, _, '}') if start.is_some() => {
                 depth = depth.saturating_sub(1);
                 if depth == 0 {
-                    let begin = start?;
-                    return Some(&input[begin..=idx]);
+                    return Some(&input[start?..=idx]);
                 }
             }
-            _ => {}
+            (false, _, _) => {}
         }
     }
     None

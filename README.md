@@ -239,6 +239,8 @@ Stage 1 (`Planner`) di `agent_orchestrator` dijalankan tanpa tool (`Vec::new()` 
 
 Hasil pada commit `691974f`: `rig plugin check --build` lulus (52 plugin aktif, semua valid), `cargo test` dan `cargo test --no-default-features` masing-masing 34 tes lulus, serta `cargo clippy --all-targets -- -D warnings` bersih. Build dev mengompilasi ulang dependensi besar (`rig-core` dengan `test-utils`, `bevy_ecs`) pada `opt-level = 0`, sehingga mesin dengan RAM kecil (mis. 2 vCPU dan 1.9 GiB) bisa kehabisan memori. Pada mesin seperti itu, tambahkan `CARGO_BUILD_JOBS=1` sebelum perintah `cargo`.
 
+Setelah perapian temuan Code Analysis pada kedua plugin lokal (`agent_orchestrator/src/plan.rs` dan `claude_compat/src/{common.rs,lib.rs,lsp.rs,security_guidance.rs}`), kedua crate menghasilkan `0` temuan (`error`/`warning`/`info`) pada Archify Code Analysis (`rust-syn`), `cargo test` & `cargo test --no-default-features` (`agent_orchestrator`, masing-masing 34 tes lulus), `cargo test` (`claude_compat`, 9 tes lulus), `cargo clippy --all-targets -- -D warnings` bersih, serta `rig plugin check --build` lulus (58 plugin aktif pada mesin desktop ini, semua valid).
+
 Untuk memverifikasi ulang setelah `git pull && ./install.sh` (atau jika tidak ingin menimpa `settings.toml` lokal, cukup `rsync -a --delete --exclude target --exclude .cargo rig-home/plugins/agent_orchestrator/ ~/.rig/plugins/agent_orchestrator/`):
 
 ```bash
@@ -265,7 +267,7 @@ Jika sesi `rig` sedang berjalan, jalankan `/reload` agar binary baru aktif.
 | `rig-home/skills/` | Salinan skill lengkap tanpa symlink. |
 | `rig-home/docs/` | Catatan rencana dan spesifikasi plugin. |
 
-Tidak ikut di repositori: `__pycache__/`, `*.pyc`, `*.bak`, `.env`, serta isi runtime di `$RIG_HOME` seperti `target/`, `plugins/*/target/`, `archify/`, `skills/archify`, `skills/archify-pr`, `venv-office/`, `node-office/`, `$RIG_HOME/bin/`, `project/`, `sessions/`, `bridge/`, `link/`, `run/`, `data/`, `projects/`, `.superpowers/`, `.settings.toml.lock`, `build.log`, cadangan `*.before-install-*`, `mcp.json` lokal, dan kredensial login.
+Tidak ikut di repositori: `__pycache__/`, `*.pyc`, `*.bak`, `.env`, `.archify/`, serta isi runtime di `$RIG_HOME` seperti `target/`, `plugins/*/target/`, `archify/`, `skills/archify`, `skills/archify-pr`, `venv-office/`, `node-office/`, `$RIG_HOME/bin/`, `project/`, `sessions/`, `bridge/`, `link/`, `run/`, `data/`, `projects/`, `.superpowers/`, `.settings.toml.lock`, `build.log`, cadangan `*.before-install-*`, `mcp.json` lokal, dan kredensial login.
 
 ## Troubleshooting
 
