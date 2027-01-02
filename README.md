@@ -9,7 +9,7 @@ Repositori ini bersifat privat: `https://github.com/ruhyatnar/rig-config`.
 | Alat | Kebutuhan | Keterangan |
 | --- | --- | --- |
 | Rust (`cargo`) | Wajib | Pasang lewat [rustup.rs](https://rustup.rs). Dicek (dan dapat dipasang via `rustup` oleh `install.sh` interaktif atau `--install-deps`). |
-| `rsync` | Wajib | Mis. `sudo apt install rsync` (Debian/Ubuntu), `pacman -S rsync` (Arch), atau bawaan macOS. Dicek (dan dapat dipasang oleh `install.sh`). |
+| `rsync` | Wajib | Mis. `sudo apt install rsync` (Debian/Ubuntu), `pacman -S rsync` (Arch), `sudo dnf install rsync` (Fedora), atau bawaan macOS. Dicek (dan dapat dipasang oleh `install.sh`). |
 | `git` | Wajib | Dibutuhkan untuk mengambil/memperbarui repo ini serta mengambil dependensi plugin berbasis git bila diaktifkan (`rig-voice`). Dicek (dan dapat dipasang oleh `install.sh`). |
 | Node.js (`npx`) | Opsional (MCP `codegraph`) | Jika tidak ada, `install.sh` menawarkan pemasangan (interaktif / `--install-deps`) atau memberi peringatan, dan server MCP `codegraph` tidak akan jalan. |
 | `python3` | Opsional (MCP `antislop-contrast`) | Jika tidak ada, `install.sh` menawarkan pemasangan (interaktif / `--install-deps`) atau memberi peringatan, dan server MCP `antislop-contrast` tidak akan jalan. |
@@ -70,7 +70,7 @@ Build pertama (`cargo install rig --version 0.48.0` dan `rig build`) membutuhkan
 
    Skrip `install.sh` melakukan:
    - (Opsional, bila dipilih di mode interaktif atau `--update`) Menjalankan `git pull --ff-only` saat working tree bersih dan memuat ulang `install.sh` bila ada commit baru.
-   - Mendeteksi tipe sistem (`desktop` atau `headless`) dan menyesuaikan daftar plugin aktif di `settings.toml` (bila menulis/menimpa konfigurasi) serta daftar dependensi build yang diperiksa (jika `settings.toml` lama dipertahankan, dependensi tetap dicek berdasarkan isi `settings.toml` lama tersebut).
+   - Mendeteksi tipe sistem (`desktop` atau `headless`) dan menyesuaikan daftar plugin aktif di `settings.toml` (bila menulis/menimpa konfigurasi) serta daftar dependensi build yang diperiksa (jika `settings.toml` lama dipertahankan, dependensi tetap dicek berdasarkan isi `settings.toml` lama tersebut). Pengecekan plugin memahami `[plugins] off` dan plugin `[[plugins.extra]]` yang aktif secara default bila tidak ada di `disable`. Pada Linux `headless` tanpa header ALSA, `rig_plugins::inspect::InspectPlugin` dan `rig_voice::VoicePlugin` ditawarkan untuk dinonaktifkan (default `Y`) di mode interaktif atau dinonaktifkan otomatis di mode non-interaktif termasuk saat `--install-deps`. Pada macOS, `rig_computer_use::VirtualDesktopPlugin` (khusus Linux) dilewati dan dicabut bila ada di sumber.
    - Memeriksa dan (bila disetujui di mode interaktif atau `--install-deps`) memasang dependensi wajib/opsional yang hilang via `apt-get` (`apt-get update && apt-get install`), `pacman -S --needed` (tanpa `-Sy` untuk menghindari partial upgrade di Arch), `dnf`, atau `brew`, serta Rust/`cargo` via `rustup`.
    - Memasang `rig` versi `0.48.0` bila belum ada atau lebih lama dari `0.48.0` (perbandingan versi mendukung tag prerelease SemVer seperti `-rc.3`). Jika `rig` yang terpasang sudah lebih baru, skrip tidak menurunkannya (di mode interaktif bisa memilih versi lain atau memasang ulang). Untuk memaksa versi tertentu lewat env (termasuk downgrade), jalankan `RIG_VERSION=0.48.0 ~/rig-config/install.sh`.
    - Mencadangkan `settings.toml` dan `mcp.json` lama (bila ada dan dipilih ditimpa) menjadi `*.before-install-<waktu>`.
@@ -82,7 +82,7 @@ Build pertama (`cargo install rig --version 0.48.0` dan `rig build`) membutuhkan
    - Memeriksa kesiapan runtime skill dokumen via `setup-office.sh --check` (hanya memberi catatan bila belum lengkap). Jika dipilih di mode interaktif, atau `--with-office` / `INSTALL_OFFICE=1` diberikan, `install.sh` langsung menjalankan `setup-office.sh` (dan meneruskan `--upgrade` bila dipilih atau `--update` aktif).
 
    Yang dilakukan `setup-office.sh` (idempoten, menghormati `RIG_HOME`):
-   - Pada Debian/Ubuntu, memasang paket apt yang belum terpasang (`poppler-utils`, `libreoffice-core-nogui`, `libreoffice-writer-nogui`, `libreoffice-calc-nogui`, `libreoffice-impress-nogui`, `pandoc`, `python3-venv`) dengan `--no-install-recommends`; pada Arch Linux, memasang paket `pacman` yang kurang berdasarkan pemeriksaan biner (`poppler`, `libreoffice-fresh`, `pandoc-cli`, `python`) dengan `pacman -S --needed --noconfirm`; pada Fedora, memasang paket `dnf` yang kurang (`poppler-utils`, `libreoffice-core`, `libreoffice-writer`, `libreoffice-calc`, `libreoffice-impress`, `pandoc-cli`, `python3`) dengan `dnf install -y`. Ketiganya memakai root/`sudo` interaktif atau `sudo -n`, dan mencetak perintah manual bila tidak tersedia.
+   - Pada Debian/Ubuntu, memasang paket apt yang belum terpasang (`poppler-utils`, `libreoffice-core-nogui`, `libreoffice-writer-nogui`, `libreoffice-calc-nogui`, `libreoffice-impress-nogui`, `pandoc`, `python3-venv`) dengan `--no-install-recommends`; pada Arch Linux, memasang paket `pacman` yang kurang berdasarkan pemeriksaan biner (`poppler`, `libreoffice-fresh`, `pandoc-cli`, `python`) dengan `pacman -S --needed --noconfirm`; pada Fedora, memasang paket `dnf` yang kurang (`poppler-utils`, `libreoffice-core`, `libreoffice-writer`, `libreoffice-calc`, `libreoffice-impress`, `pandoc-cli`, `python3`) dengan `dnf install -y` (subpaket `libreoffice-writer`/`calc`/`impress` tetap dicek lewat `rpm -q` meski `soffice` sudah ada). Ketiganya memakai root/`sudo` interaktif atau `sudo -n`, dan mencetak perintah manual bila tidak tersedia.
    - Membuat `$RIG_HOME/venv-office` dan memasang 10 paket Python untuk skill dokumen (hanya paket yang belum bisa diimpor, atau semuanya diperbarui bila `--upgrade` diberikan).
    - Membuat `$RIG_HOME/node-office` dan memasang `docx` serta `pptxgenjs` (hanya yang belum terpasang, serta menjalankan `npm update` bila `--upgrade` diberikan).
    - Membuat wrapper POSIX `sh` `~/.local/bin/python` yang meneruskan ke `$RIG_HOME/venv-office/bin/python` (memakai wrapper, bukan symlink, agar CPython tetap membaca `pyvenv.cfg` milik venv).
@@ -158,7 +158,7 @@ Di dalam sesi `rig`:
 | `/new`, `/resume`, `/name` | Membuat, melanjutkan, atau memberi nama sesi. |
 | `/tree`, `/fork` | Menjelajahi cabang sesi atau membuat fork sesi baru (`ForksPlugin`). |
 | `/agents`, `/compact`, `/budget`, `/usage` | Mengelola subagent, meringkas konteks, batas anggaran, dan pemakaian. |
-| `/workspace`, `/desktop`, `/voice` | Mengelola workspace terminal, desktop Wayland terisolasi, dan kontrol suara (jika `rig-voice` diaktifkan). |
+| `/workspace`, `/virtual-desktop`, `/voice` | Mengelola workspace terminal, desktop Wayland terisolasi, dan kontrol suara (jika `rig-voice` diaktifkan). |
 | `/mcp`, `/plugins`, `/reload`, `/update` | Memeriksa MCP/plugin, memuat ulang, atau memperbarui `rig`. |
 | `/watch`, `/help`, `/quit` | Memantau berkas, melihat bantuan, atau keluar. |
 
@@ -172,7 +172,7 @@ Di dalam sesi `rig`:
   - `rig_plugins::fold::FoldPlugin`, `rig_plugins::traffic::TrafficPlugin`
   - `rig_basics::sessions::forks::ForksPlugin`, `rig_db_sessions::DbSessionsPlugin`
   - (`rig_basics::subagents::SubagentsPlugin` dan `rig_plugins::watch::WatchPlugin` sudah aktif secara bawaan/`default on` di `rig 0.48.0`, jadi tidak perlu ditulis ulang di `[plugins] enable`.)
-  - (Di `0.48.0`, `rig_hidden_desktop_wayland::HiddenDesktopWaylandPlugin` digantikan oleh `rig_computer_use::VirtualDesktopPlugin` yang nonaktif secara default karena menarik stack GPU/Wayland dev; `rig-remote-agents` tidak lagi tersedia di `0.48.0`.)
+  - (Di `0.48.0`, `rig_hidden_desktop_wayland::HiddenDesktopWaylandPlugin` digantikan oleh `rig_computer_use::VirtualDesktopPlugin` yang nonaktif secara default karena menarik stack GPU/Wayland dev; `rig-remote-agents` tidak lagi tersedia di `0.48.0`. Pada profil `desktop`, `install.sh` dapat mengaktifkan `WindowPlugin`, `VirtualDesktopPlugin` khusus Linux, `ComputerPlugin`, dan `FoxPlugin` — di Linux, `ComputerPlugin` membutuhkan protokol wlr penuh seperti Hyprland/sway dan tidak berjalan di KDE Plasma, sedangkan `FoxPlugin` hanya membutuhkan `zwlr_layer_shell_v1` dan `VirtualDesktopPlugin` menjalankan `sway` headless sendiri.)
 - **Plugin tambahan (`[[plugins.extra]]`)**:
   - **`claude_compat`** (`plugins/claude_compat`): memuat `GuardPlugin`, `SecurityGuidancePlugin`, dan `LspPlugin`.
 

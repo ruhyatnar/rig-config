@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pasang dependensi runtime untuk skill dokumen (pdf, xlsx, docx, pptx) ke RIG_HOME (default ~/.rig).
-# Aman dijalankan ulang. Gunakan --check untuk memeriksa tanpa mengubah sistem, atau --skip-apt untuk melewati apt-get.
+# Aman dijalankan ulang. Gunakan --check untuk memeriksa tanpa mengubah sistem, atau --skip-apt untuk melewati paket sistem (apt-get/pacman/dnf).
 set -euo pipefail
 
 RIG_HOME="${RIG_HOME:-$HOME/.rig}"
